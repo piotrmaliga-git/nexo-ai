@@ -100,6 +100,7 @@ In a fresh session, check that:
 Installing the plugin does not guarantee its instructions are selected or followed.
 
 The `caveman` skill is a Nexo AI response style inspired by [Caveman](https://github.com/JuliusBrussee/caveman). Ask for "caveman mode" to activate it and "normal mode" to stop. It is not the upstream runtime and does not compress tool output or route models.
+The `commit-changes` skill also uses this concise style for commit messages without enabling caveman mode for the conversation.
 
 ## Requirements and limitations
 
