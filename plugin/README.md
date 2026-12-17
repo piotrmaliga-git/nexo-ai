@@ -35,9 +35,11 @@ Run one command in a terminal:
 sh -c 'f=$(mktemp) || exit 1; trap '\''rm -f "$f"'\'' EXIT; curl -fsSL https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/install.sh -o "$f" && sh "$f"'
 ```
 
-The installer checks Git, Node.js 20+ with npx, and Python 3.10+, installs missing prerequisites and Copilot CLI when supported, then registers the marketplace and installs and verifies both plugins. It prompts for Copilot sign-in; you can skip it if already signed in. It stops with an error when setup cannot finish.
+The installer checks Git, Node.js 20+ with npx, and Python 3.10+. It leaves compatible prerequisites installed and uses the latest stable version available from the configured package source for missing or incompatible tools. Linux distribution repositories may not contain the latest upstream release. It installs Copilot CLI when missing, checks for its update, then registers the marketplace and installs or updates and verifies both plugins. It prompts for Copilot sign-in; you can skip it if already signed in. It stops with an error when setup cannot finish.
 
 These commands download the installer from the repository's `main` branch; alternatively, run the installer in `scripts/` from a checkout. Automatic prerequisite installation requires WinGet on Windows, Homebrew on macOS, or `apt-get` (and `sudo` unless running as root) on Linux. On other Linux distributions, install the missing prerequisites with your package manager and rerun the script. The Unix command needs `curl` and the Copilot CLI installer also needs `bash`. Package-manager permissions and a GitHub account with Copilot access may be required.
+
+On macOS, the installer reuses suitable Homebrew Node.js and Python installations even if they are not on `PATH`. Their paths are added only for the installer process, not to your shell configuration. If Node.js 20+ is not available in a new terminal, add its Homebrew `bin` directory to your shell configuration for the browser MCP servers.
 
 TokenEconomizer runs repository hooks only after you trust its source and approve them. Browser MCP servers require a compatible browser; GitHub MCP may require separate authentication. Start a new Copilot session after installation.
 
