@@ -16,14 +16,7 @@ This repository is a toolkit, not an application. It contains workflow instructi
 
 ## Quick start
 
-**Option A: install the plugin (recommended).** Run the [one-shot installer](plugin/README.md#install-from-the-marketplace) for Windows, Linux, or macOS. It includes the TokenEconomizer companion plugin.
-
-**Option B: use this repository directly.**
-
-1. Open it in a Copilot client that supports repository agents and skills.
-2. Check that the agent or skill you need is available. If you need GitHub context, also check that the GitHub MCP server connects.
-3. Give the agent a clearly scoped task. The Orchestrator plans and delegates; the Executor implements the approved handoff.
-4. Review the changes and the reported evidence. The agents do not replace code review or your acceptance checks.
+Run the [one-shot installer](plugin/README.md#install-from-the-marketplace) for Windows, Linux, or macOS.
 
 ## What is included
 
