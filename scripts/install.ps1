@@ -6,30 +6,40 @@ function Fail([string]$Message) {
 }
 
 function Refresh-Path {
-    $env:Path = @(
-        $env:Path
-        [Environment]::GetEnvironmentVariable("Path", "Machine")
+    $pathEntries = @(
         [Environment]::GetEnvironmentVariable("Path", "User")
-    ) -join ";"
+        [Environment]::GetEnvironmentVariable("Path", "Machine")
+        $env:Path
+    ) | Where-Object { $_ } | Select-Object -Unique
+    $env:Path = $pathEntries -join ";"
 }
 
-function Has-Node {
-    if (-not (Get-Command node -ErrorAction SilentlyContinue) -or
-        -not (Get-Command npx -ErrorAction SilentlyContinue)) { return $false }
-    & node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)'
-    return $LASTEXITCODE -eq 0
+function Get-NodeMajorVersion {
+    $ErrorActionPreference = "Continue"
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { return $null }
+    $version = (& node --version 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v?(\d+)\.') { return $null }
+    return [int]$Matches[1]
 }
 
-function Has-Python {
+function Get-PythonVersion {
+    $ErrorActionPreference = "Continue"
+    $versionCommand = 'import sys; print(sys.version_info.major, sys.version_info.minor)'
+    $versions = @()
     if (Get-Command python -ErrorAction SilentlyContinue) {
-        & python -c 'import sys; sys.exit(sys.version_info < (3, 10))'
-        if ($LASTEXITCODE -eq 0) { return $true }
+        $version = (& python -c $versionCommand 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $version -match '^(\d+)\s+(\d+)$') {
+            $versions += [Version]"$($Matches[1]).$($Matches[2])"
+        }
     }
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        & py -3 -c 'import sys; sys.exit(sys.version_info < (3, 10))'
-        if ($LASTEXITCODE -eq 0) { return $true }
+        $version = (& py -3 -c $versionCommand 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $version -match '^(\d+)\s+(\d+)$') {
+            $versions += [Version]"$($Matches[1]).$($Matches[2])"
+        }
     }
-    return $false
+    if ($versions.Count -eq 0) { return $null }
+    return $versions | Sort-Object -Descending | Select-Object -First 1
 }
 
 function Install-Package([string]$Id) {
@@ -42,19 +52,56 @@ function Install-Package([string]$Id) {
     Refresh-Path
 }
 
+function Get-LatestPythonPackage {
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Fail "WinGet is required to find the latest Python release."
+    }
+    $results = @(& winget search --id "Python.Python.3" --source winget --accept-source-agreements --disable-interactivity)
+    if ($LASTEXITCODE -ne 0) { Fail "Could not find Python releases in WinGet." }
+    if (($results | Out-String) -match 'Failed in attempting to update the source') {
+        Fail "WinGet could not refresh its source; cannot determine the latest Python release."
+    }
+    $packages = foreach ($line in $results) {
+        if ($line -match '^\s*Python\s+3\.\d+\s+(Python\.Python\.3\.\d+)\s+(\d+\.\d+\.\d+)\s*$') {
+            [PSCustomObject]@{ Id = $Matches[1]; Version = [Version]$Matches[2] }
+        }
+    }
+    $latest = $packages | Sort-Object Version -Descending | Select-Object -First 1
+    if (-not $latest) { Fail "WinGet did not return any stable Python releases." }
+    return $latest.Id
+}
+
+Refresh-Path
 Write-Host "==> Checking Git, Node.js, and Python..."
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Install-Package "Git.Git" }
-if (-not (Has-Node)) { Install-Package "OpenJS.NodeJS.LTS" }
-if (-not (Has-Python)) { Install-Package "Python.Python.3.12" }
+$nodeMajorVersion = Get-NodeMajorVersion
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Install-Package "OpenJS.NodeJS"
+} elseif ($null -eq $nodeMajorVersion -or $nodeMajorVersion -lt 20 -or
+    -not (Get-Command npx -ErrorAction SilentlyContinue)) {
+    Install-Package "OpenJS.NodeJS"
+}
+$pythonVersion = Get-PythonVersion
+if ($null -eq $pythonVersion -or $pythonVersion -lt [Version]"3.10") {
+    Install-Package (Get-LatestPythonPackage)
+}
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail "Git is not available on PATH." }
-if (-not (Has-Node)) { Fail "Node.js 20+ and npx are required on PATH." }
-if (-not (Has-Python)) { Fail "Python 3.10+ is required on PATH." }
+if ($null -eq (Get-NodeMajorVersion) -or (Get-NodeMajorVersion) -lt 20 -or
+    -not (Get-Command npx -ErrorAction SilentlyContinue)) {
+    Fail "Node.js 20+ and npx are required on PATH."
+}
+$pythonVersion = Get-PythonVersion
+if ($null -eq $pythonVersion -or $pythonVersion -lt [Version]"3.10") {
+    Fail "Python 3.10+ is required on PATH."
+}
 
 Write-Host "==> Checking Copilot CLI..."
 if (-not (Get-Command copilot -ErrorAction SilentlyContinue)) { Install-Package "GitHub.Copilot" }
 if (-not (Get-Command copilot -ErrorAction SilentlyContinue)) { Fail "Copilot CLI is not available on PATH after installation." }
 & copilot --version
 if ($LASTEXITCODE -ne 0) { Fail "Copilot CLI could not start." }
+& copilot update
+if ($LASTEXITCODE -ne 0) { Fail "Copilot CLI update check failed." }
 
 Write-Host "==> Sign in to GitHub Copilot"
 $answer = Read-Host "Press Enter to sign in, or enter s to keep your existing authentication"
@@ -79,7 +126,7 @@ if ($marketplaces -match '(?m)(?:^|\s)nexo-ai-marketplace \(GitHub: piotrmaliga-
 
 $plugins = @("nexo-ai@nexo-ai-marketplace", "tokeneconomizer@nexo-ai-marketplace")
 foreach ($plugin in $plugins) {
-    Write-Host "==> Installing $plugin..."
+    Write-Host "==> Checking $plugin..."
     $installed = @(& copilot plugin list)
     if ($LASTEXITCODE -ne 0) { Fail "Could not list installed plugins." }
     $line = $installed | Where-Object { $_ -match "(?:^|\s)$([regex]::Escape($plugin)) \(" }
@@ -87,10 +134,12 @@ foreach ($plugin in $plugins) {
         if ($line.Contains("[disabled]")) {
             & copilot plugin enable $plugin
             if ($LASTEXITCODE -ne 0) { Fail "Could not enable $plugin." }
-        } else {
-            Write-Host "$plugin is already installed."
         }
+        Write-Host "Checking for updates to $plugin..."
+        & copilot plugin update $plugin
+        if ($LASTEXITCODE -ne 0) { Fail "Could not update $plugin." }
     } else {
+        Write-Host "Installing $plugin..."
         & copilot plugin install $plugin
         if ($LASTEXITCODE -ne 0) { Fail "Could not install $plugin." }
     }

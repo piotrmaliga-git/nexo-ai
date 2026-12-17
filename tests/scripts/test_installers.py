@@ -16,12 +16,71 @@ if command -v cygpath >/dev/null 2>&1; then
     MOCK_STATE="$(cygpath -u "$MOCK_STATE")"
 fi
 git() { return 0; }
-node() { return 0; }
+node() {
+    case "$SCENARIO" in
+        mac-*)
+            case ":$PATH:" in *":$MOCK_STATE/node/bin:"*) ;; *) return 1;; esac
+            [ -f "$MOCK_STATE/node-ready" ];;
+        *) return 0;;
+    esac
+}
 npx() { return 0; }
-python3() { return 0; }
+python3() {
+    case "$SCENARIO" in
+        mac-*)
+            case ":$PATH:" in *":$MOCK_STATE/python/libexec/bin:"*) ;; *) return 1;; esac
+            [ -f "$MOCK_STATE/python-ready" ];;
+        *) return 0;;
+    esac
+}
+case "$SCENARIO" in
+    mac-*)
+        uname() { echo Darwin; }
+        make_node() {
+            mkdir -p "$MOCK_STATE/node/bin"
+            printf '#!/bin/sh\nexit %s\n' "$1" > "$MOCK_STATE/node/bin/node"
+            printf '#!/bin/sh\nexit 0\n' > "$MOCK_STATE/node/bin/npx"
+            chmod +x "$MOCK_STATE/node/bin/node" "$MOCK_STATE/node/bin/npx"
+            : > "$MOCK_STATE/node-installed"
+            [ "$1" != 0 ] || : > "$MOCK_STATE/node-ready"
+        }
+        make_python() {
+            mkdir -p "$MOCK_STATE/python/libexec/bin"
+            printf '#!/bin/sh\nexit 0\n' > "$MOCK_STATE/python/libexec/bin/python3"
+            chmod +x "$MOCK_STATE/python/libexec/bin/python3"
+            : > "$MOCK_STATE/python-installed"
+            : > "$MOCK_STATE/python-ready"
+        }
+        case "$SCENARIO" in
+            mac-existing) make_node 0; make_python;;
+            mac-outdated|mac-upgrade-failure) make_node 1; make_python;;
+        esac
+        brew() {
+            case "$*" in
+                "list --formula")
+                    [ ! -f "$MOCK_STATE/node-installed" ] || echo node
+                    [ ! -f "$MOCK_STATE/python-installed" ] || echo python@9.7
+                    return 0;;
+                "--prefix --installed node")
+                    [ -f "$MOCK_STATE/node-installed" ] || return 1
+                    echo "$MOCK_STATE/node";;
+                "--prefix --installed python@9.7"|"--prefix --installed python")
+                    [ -f "$MOCK_STATE/python-installed" ] || return 1
+                    echo "$MOCK_STATE/python";;
+                "install node") : > "$MOCK_STATE/node-install"; make_node 0;;
+                "install python") : > "$MOCK_STATE/python-install"; make_python;;
+                "upgrade node")
+                    : > "$MOCK_STATE/node-upgrade"
+                    [ "$SCENARIO" != mac-upgrade-failure ] || return 1
+                    make_node 0;;
+                *) echo "Unexpected brew command: $*" >&2; return 1;;
+            esac
+        };;
+esac
 copilot() {
     case "$*" in
         --version) echo "mock copilot";;
+        update) : > "$MOCK_STATE/copilot-updated";;
         login) [ "$SCENARIO" != login-failure ];;
         "plugin marketplace list")
             if [ "$SCENARIO" = conflict ]; then
@@ -49,6 +108,9 @@ copilot() {
             [ "$SCENARIO" != install-failure ] || return 1
             name="${3%@*}"
             : > "$MOCK_STATE/$name";;
+        "plugin update "*)
+            name="${3%@*}"
+            : > "$MOCK_STATE/updated-$name";;
         "plugin enable "*)
             name="${3%@*}"
             rm "$MOCK_STATE/$name.disabled";;
@@ -60,15 +122,64 @@ copilot() {
 
 POWERSHELL_DRIVER = r'''
 function global:git { $global:LASTEXITCODE = 0 }
-function global:node { $global:LASTEXITCODE = 0 }
+function global:node {
+    $global:LASTEXITCODE = 0
+    if ($env:SCENARIO -eq "old-node" -and -not (Test-Path "$env:MOCK_STATE\node-updated")) {
+        "v18.0.0"
+    } else { "v22.1.0" }
+}
 function global:npx { $global:LASTEXITCODE = 0 }
-function global:python { $global:LASTEXITCODE = 0 }
+function global:python {
+    $global:LASTEXITCODE = 0
+    if ($env:SCENARIO -eq "missing-python" -and -not (Test-Path "$env:MOCK_STATE\python-updated")) {
+        $global:LASTEXITCODE = 1
+    } elseif ($env:SCENARIO -in @("python-search-failure", "python-search-stale")) {
+        "3 9"
+    } elseif ($env:SCENARIO -eq "old-python" -and -not (Test-Path "$env:MOCK_STATE\python-updated")) {
+        "3 9"
+    } else { "3 12" }
+}
+function global:py {
+    $global:LASTEXITCODE = 0
+    if ($env:SCENARIO -eq "missing-python" -and -not (Test-Path "$env:MOCK_STATE\python-updated")) {
+        $global:LASTEXITCODE = 1
+    } elseif ($env:SCENARIO -in @("python-search-failure", "python-search-stale")) {
+        "3 9"
+    } elseif ($env:SCENARIO -eq "old-python" -and -not (Test-Path "$env:MOCK_STATE\python-updated")) {
+        "3 9"
+    } else { "3 12" }
+}
+function global:winget {
+    $argsText = $args -join " "
+    $global:LASTEXITCODE = 0
+    if ($argsText -like "search *Python.Python.3*") {
+        if ($env:SCENARIO -eq "python-search-failure") {
+            $global:LASTEXITCODE = 1
+        } else {
+            if ($env:SCENARIO -eq "python-search-stale") {
+                "Failed in attempting to update the source: winget"
+            }
+            "Python 3.9  Python.Python.3.9  3.9.21"
+            "Python 3.15 Python.Python.3.15 3.15.0rc1"
+            "Python 3.14 Python.Python.3.14 3.14.2"
+            "Python 3.13 Python.Python.3.13 3.13.9"
+        }
+    } elseif ($argsText -like "install *OpenJS.NodeJS*") {
+        New-Item -ItemType File -Path "$env:MOCK_STATE\node-updated" -Force | Out-Null
+    } elseif ($argsText -like "install *Python.Python.3.14*") {
+        New-Item -ItemType File -Path "$env:MOCK_STATE\python-updated" -Force | Out-Null
+    } else {
+        $global:LASTEXITCODE = 1
+        "Unexpected package command: $argsText"
+    }
+}
 function global:Read-Host { return $(if ($env:SCENARIO -eq "login-failure") { "" } else { "s" }) }
 function global:copilot {
     $argsText = $args -join " "
     $global:LASTEXITCODE = 0
     switch -Wildcard ($argsText) {
         "--version" { "mock copilot" }
+        "update" { New-Item -ItemType File -Path "$env:MOCK_STATE\copilot-updated" -Force | Out-Null }
         "login" { if ($env:SCENARIO -eq "login-failure") { $global:LASTEXITCODE = 1 } }
         "plugin marketplace list" {
             if ($env:SCENARIO -eq "conflict") {
@@ -97,6 +208,10 @@ function global:copilot {
                 $name = $args[2].Split("@")[0]
                 New-Item -ItemType File -Path "$env:MOCK_STATE\$name" -Force | Out-Null
             }
+        }
+        "plugin update *" {
+            $name = $args[2].Split("@")[0]
+            New-Item -ItemType File -Path "$env:MOCK_STATE\updated-$name" -Force | Out-Null
         }
         "plugin enable *" {
             $name = $args[2].Split("@")[0]
@@ -128,7 +243,10 @@ class InstallerTests(unittest.TestCase):
         else:
             driver = Path(state) / "driver.ps1"
             driver.write_text(POWERSHELL_DRIVER, encoding="utf-8")
-            command = [executable, "-NoProfile", "-File", str(driver)]
+            command = [executable, "-NoProfile"]
+            if Path(executable).stem.lower() == "powershell":
+                command.extend(("-ExecutionPolicy", "Bypass"))
+            command.extend(("-File", str(driver)))
         answer = "\n" if scenario == "login-failure" else "s\n"
         return subprocess.run(command, input=answer, capture_output=True, text=True, env=env)
 
@@ -141,6 +259,9 @@ class InstallerTests(unittest.TestCase):
                     self.assertIn("[SUCCESS]", result.stdout)
                 self.assertTrue((Path(state) / "nexo-ai").exists())
                 self.assertTrue((Path(state) / "tokeneconomizer").exists())
+                self.assertTrue((Path(state) / "copilot-updated").exists())
+                self.assertTrue((Path(state) / "updated-nexo-ai").exists())
+                self.assertTrue((Path(state) / "updated-tokeneconomizer").exists())
 
     def test_failures_stop_without_success(self):
         for kind in ("shell", "powershell"):
@@ -159,6 +280,48 @@ class InstallerTests(unittest.TestCase):
                 result = self.run_installer(kind, "success", state)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertFalse((Path(state) / "nexo-ai.disabled").exists())
+
+    def test_outdated_windows_prerequisites_are_upgraded(self):
+        for scenario, marker in (
+            ("old-node", "node-updated"),
+            ("old-python", "python-updated"),
+            ("missing-python", "python-updated"),
+        ):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as state:
+                result = self.run_installer("powershell", scenario, state)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertTrue((Path(state) / marker).exists())
+                self.assertIn("==> Installing", result.stdout)
+
+    def test_windows_python_discovery_failure_stops_installation(self):
+        for scenario, error in (
+            ("python-search-failure", "Could not find Python releases"),
+            ("python-search-stale", "could not refresh its source"),
+        ):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as state:
+                result = self.run_installer("powershell", scenario, state)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertNotIn("[SUCCESS]", result.stdout)
+
+    def test_macos_homebrew_runtimes(self):
+        for scenario, expected in (
+            ("mac-existing", ()),
+            ("mac-missing", ("node-install", "python-install")),
+            ("mac-outdated", ("node-upgrade",)),
+        ):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as state:
+                result = self.run_installer("shell", scenario, state)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                for marker in ("node-install", "python-install", "node-upgrade"):
+                    self.assertEqual((Path(state) / marker).exists(), marker in expected)
+
+    def test_macos_homebrew_failure_stops_installation(self):
+        with tempfile.TemporaryDirectory() as state:
+            result = self.run_installer("shell", "mac-upgrade-failure", state)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Node.js update failed.", result.stderr)
+            self.assertNotIn("[SUCCESS]", result.stdout)
 
 
 if __name__ == "__main__":

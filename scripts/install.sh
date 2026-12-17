@@ -21,20 +21,69 @@ has_node() {
         node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)'
 }
 
+use_brew_runtimes() {
+    formulas="$(brew list --formula)" || fail "Could not list installed Homebrew formulae."
+    for formula in $formulas; do
+        case "$formula" in
+            node|node@[0-9]*)
+                if ! has_node; then
+                    node_prefix="$(brew --prefix --installed "$formula")" || fail "Could not locate $formula."
+                    if [ -x "$node_prefix/bin/node" ] && [ -x "$node_prefix/bin/npx" ] &&
+                        "$node_prefix/bin/node" -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)'; then
+                        PATH="$node_prefix/bin:$PATH"
+                        export PATH
+                        hash -r
+                    fi
+                fi;;
+            python|python@[0-9]*)
+                if ! has_python; then
+                    python_prefix="$(brew --prefix --installed "$formula")" || fail "Could not locate $formula."
+                    for python_bin in "$python_prefix/libexec/bin" "$python_prefix/bin"; do
+                        if [ -x "$python_bin/python3" ] &&
+                            "$python_bin/python3" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+                            PATH="$python_bin:$PATH"
+                            export PATH
+                            hash -r
+                            break
+                        fi
+                    done
+                fi;;
+        esac
+    done
+}
+
 install_dependencies() {
     if [ "$(uname -s)" = Darwin ]; then
         command -v brew >/dev/null 2>&1 || fail "Homebrew is required to install missing prerequisites on macOS: https://brew.sh/"
+        use_brew_runtimes
         command -v git >/dev/null 2>&1 || brew install git || fail "Git installation failed."
-        has_node || brew install node@22 || fail "Node.js installation failed."
-        has_python || brew install python@3.12 || fail "Python installation failed."
-        PATH="$(brew --prefix node@22)/bin:$(brew --prefix python@3.12)/libexec/bin:$PATH"
-        export PATH
+        if ! has_node; then
+            if brew --prefix --installed node >/dev/null 2>&1; then
+                brew upgrade node || fail "Node.js update failed."
+            else
+                brew install node || fail "Node.js installation failed."
+            fi
+        fi
+        if ! has_python; then
+            if brew --prefix --installed python >/dev/null 2>&1; then
+                brew upgrade python || fail "Python update failed."
+            else
+                brew install python || fail "Python installation failed."
+            fi
+        fi
+        use_brew_runtimes
     elif command -v apt-get >/dev/null 2>&1; then
+        packages=""
+        command -v git >/dev/null 2>&1 || packages="$packages git"
+        has_node || packages="$packages nodejs npm"
+        has_python || packages="$packages python3"
+        [ -n "$packages" ] || return
+        set -- $packages
         if [ "$(id -u)" -eq 0 ]; then
-            apt-get update && apt-get install -y git nodejs npm python3 || fail "Prerequisite installation failed."
+            apt-get update && apt-get install -y "$@" || fail "Prerequisite installation or update failed."
         else
             command -v sudo >/dev/null 2>&1 || fail "sudo is required to install missing prerequisites."
-            sudo apt-get update && sudo apt-get install -y git nodejs npm python3 || fail "Prerequisite installation failed."
+            sudo apt-get update && sudo apt-get install -y "$@" || fail "Prerequisite installation or update failed."
         fi
     else
         fail "Install Git, Node.js 20+ (with npx), and Python 3.10+ using your system package manager, then rerun this script."
@@ -63,6 +112,7 @@ if ! command -v copilot >/dev/null 2>&1; then
 fi
 command -v copilot >/dev/null 2>&1 || fail "Copilot CLI is not on PATH after installation."
 copilot --version || fail "Copilot CLI could not start."
+copilot update || fail "Copilot CLI update check failed."
 
 step "Sign in to GitHub Copilot"
 printf 'Press Enter to sign in, or enter s to keep your existing authentication: '
@@ -84,16 +134,17 @@ else
 fi
 
 for plugin in nexo-ai@nexo-ai-marketplace tokeneconomizer@nexo-ai-marketplace; do
-    step "Installing $plugin..."
+    step "Checking $plugin..."
     installed="$(copilot plugin list)" || fail "Could not list installed plugins."
     line="$(printf '%s\n' "$installed" | grep -E "(^|[[:space:]])$plugin \\(" || true)"
     if [ -n "$line" ]; then
         if printf '%s\n' "$line" | grep -F '[disabled]' >/dev/null; then
             copilot plugin enable "$plugin" || fail "Could not enable $plugin."
-        else
-            printf '%s is already installed.\n' "$plugin"
         fi
+        printf 'Checking for updates to %s...\n' "$plugin"
+        copilot plugin update "$plugin" || fail "Could not update $plugin."
     else
+        printf 'Installing %s...\n' "$plugin"
         copilot plugin install "$plugin" || fail "Could not install $plugin."
     fi
 done
