@@ -16,7 +16,7 @@ This repository is a toolkit, not an application. It contains workflow instructi
 
 ## Quick start
 
-**Option A: install the plugin (recommended).** No clone is needed. Follow the step-by-step [installation guide in the plugin README](plugin/README.md#install-from-the-marketplace) for Windows, Linux, and macOS. It includes the TokenEconomizer companion plugin.
+**Option A: install the plugin (recommended).** Run the [one-shot installer](plugin/README.md#install-from-the-marketplace) for Windows, Linux, or macOS. It includes the TokenEconomizer companion plugin.
 
 **Option B: use this repository directly.**
 

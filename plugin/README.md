@@ -8,7 +8,7 @@ An [Agent Plugins 1.0](https://docs.github.com/en/copilot/concepts/customization
 - Eight skills: `branch-naming`, `commit-changes`, `merge-rebase`, `push-changes`, `pull-request-description`, `e2e`, `screenshot-evidence`, and `caveman`.
 - MCP configuration for the read-only GitHub endpoint, plus Playwright and Chrome DevTools (both pinned to specific versions).
 
-The marketplace also lists [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin; install it in step 4 of the [installation guide](#install-from-the-marketplace).
+The installer also installs [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin.
 
 ## Contents
 
@@ -21,62 +21,25 @@ The marketplace also lists [Microsoft TokenEconomizer](https://github.com/micros
 
 ## Install from the marketplace
 
-You need [Git](https://git-scm.com/install/) and a GitHub account with Copilot access. No local Nexo AI checkout is needed.
+Run one command in a terminal:
 
-### 1. Install Copilot CLI
-
-Skip this step if `copilot --version` already works.
-
-**Windows** (PowerShell; open a new window afterwards):
+**Windows:**
 
 ```powershell
-winget install GitHub.Copilot
+& { $f = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName() + '.ps1'); try { Invoke-WebRequest 'https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/install.ps1' -OutFile $f -ErrorAction Stop; & $f } finally { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue } }
 ```
 
-**Linux** (needs `curl` and `bash`):
+**Linux or macOS:**
 
 ```bash
-curl -fsSL https://gh.io/copilot-install | bash
+sh -c 'f=$(mktemp) || exit 1; trap '\''rm -f "$f"'\'' EXIT; curl -fsSL https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/install.sh -o "$f" && sh "$f"'
 ```
 
-**macOS** (needs [Homebrew](https://brew.sh/)):
+The installer checks Git, Node.js 20+ with npx, and Python 3.10+, installs missing prerequisites and Copilot CLI when supported, then registers the marketplace and installs and verifies both plugins. It prompts for Copilot sign-in; you can skip it if already signed in. It stops with an error when setup cannot finish.
 
-```bash
-brew install --cask copilot-cli
-```
+These commands download the installer from the repository's `main` branch; alternatively, run the installer in `scripts/` from a checkout. Automatic prerequisite installation requires WinGet on Windows, Homebrew on macOS, or `apt-get` (and `sudo` unless running as root) on Linux. On other Linux distributions, install the missing prerequisites with your package manager and rerun the script. The Unix command needs `curl` and the Copilot CLI installer also needs `bash`. Package-manager permissions and a GitHub account with Copilot access may be required.
 
-If `copilot` is not found afterwards, see the [official installation guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli).
-
-### 2. Sign in
-
-Run `copilot`, enter `/login`, and follow the prompts. Enter `/exit` to return to your terminal. Skip this if you are already signed in.
-
-### 3. Install the plugin
-
-Run these commands one at a time (PowerShell on Windows, a terminal on Linux or macOS). You can run them from any project.
-
-```bash
-copilot plugin marketplace add piotrmaliga-git/nexo-ai
-copilot plugin install nexo-ai@nexo-ai-marketplace
-```
-
-### 4. Install TokenEconomizer
-
-TokenEconomizer is a companion plugin. Install it with:
-
-```bash
-copilot plugin install tokeneconomizer@nexo-ai-marketplace
-```
-
-TokenEconomizer needs Python 3.10+ and runs repository hooks once you trust its source and approve them. Read its [installation guide](https://github.com/microsoft/TokenEconomizer/blob/main/plugin/README.md) first.
-
-### 5. Verify the installation
-
-```bash
-copilot plugin list
-```
-
-Confirm that both `nexo-ai` and `tokeneconomizer` are listed. Then start a new Copilot session and use `/env` to see the loaded components.
+TokenEconomizer runs repository hooks only after you trust its source and approve them. Browser MCP servers require a compatible browser; GitHub MCP may require separate authentication. Start a new Copilot session after installation.
 
 ## Troubleshooting and removal
 
@@ -85,16 +48,14 @@ Confirm that both `nexo-ai` and `tokeneconomizer` are listed. Then start a new C
 
 ## VS Code and the Copilot app
 
-**VS Code:** run **Chat: Open Customizations**, choose the **Copilot** harness, and open **Plugins**. Plugins installed by the CLI are discovered automatically. To install manually, choose **+** beside **User** or **Workspace** and enter the absolute path to this `plugin` directory. Enable `chat.plugins.enabled` if needed, then start a new session. Local installs may be cached, so reinstall after editing the package.
-
-**GitHub Copilot app:** open **Customize** > **Installed** and check that `nexo-ai` is present and enabled. If it is missing, add `https://github.com/piotrmaliga-git/nexo-ai` in **Customize** > marketplace settings, search for `nexo-ai`, and select **Install**.
+Plugins installed by the CLI may be discovered by VS Code and the GitHub Copilot app. Check the client settings if they do not appear; client-specific settings and trust decisions are not configured by the script.
 
 ## Verify and use
 
 In a fresh session, check that:
 
 - the plugins `nexo-ai` and `tokeneconomizer` are enabled;
-- the Orchestrator and Executor agents and the seven skills appear;
+- the Orchestrator and Executor agents and the eight skills appear;
 - the GitHub, Playwright, and Chrome DevTools MCP servers are available.
 
 Installing the plugin does not guarantee its instructions are selected or followed.
@@ -125,6 +86,8 @@ Important to know before relying on the agents and skills:
 
 **Source of truth:** `.github/agents/`, `.github/skills/`, and `.mcp.json` at the repository root.
 
+The repository root also contains `plugin.json` for plugin discovery by clients that expect a manifest at the repository level. It must stay identical to `plugin/plugin.json`, which is the packaged plugin manifest used by the marketplace.
+
 When you change a source file:
 
 1. Copy the changed agent, or the whole skill directory, into the plugin. Skills must be immediate subdirectories of `plugin/skills/`.
@@ -134,7 +97,8 @@ When you change a source file:
 When you release:
 
 1. Update the version in the plugin manifest and in both marketplace catalogs.
-2. Keep the TokenEconomizer entry pinned to a commit SHA in both catalogs.
+2. Keep `marketplace.json` at `.github/plugin/marketplace.json` in the repository and in the packaged plugin directory.
+3. Keep the TokenEconomizer entry pinned to a commit SHA in both catalogs.
 
 Check everything from the repository root:
 
