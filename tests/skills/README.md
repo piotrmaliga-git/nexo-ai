@@ -1,6 +1,6 @@
 # Skill evaluation scenarios
 
-These are local, scenario-based evaluations, not a standardized evaluation format. They prepare disposable repositories and evaluate observed artifacts; they do not start an agent or prove a skill was loaded. Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.9+, and Node.js/npm for the push scenario are required.
+These local scenarios evaluate artifacts in disposable repositories; they are not a standardized evaluation format. They do not start an agent or prove that a skill was loaded. You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), and Python 3.9+. The `push-changes` scenario also requires Node.js and npm.
 
 | Scenario | Automated observations | Important manual review |
 |---|---|---|
@@ -21,20 +21,22 @@ uv run --with pytest --with pyyaml python -m pytest tests\skills -q
 
 The PR workflow runs these self-tests with pinned uv, Python, pytest, and PyYAML versions. It does not run an agent or evaluate an agent's behavior.
 
-For an actual agent evaluation, choose a scenario from the table (except `commit-changes`, which has its own instructions) and use a **new, nonexistent** disposable destination:
+To evaluate an actual agent run, choose a scenario from the table, except `commit-changes`, which has [separate instructions](git/commit-changes/README.md). Use a new destination that does not already exist:
 
 ```powershell
 uv run --with pyyaml python tests\skills\scenario_runner.py prepare branch-naming C:\temp\skill-eval-branch
 ```
 
-Open the created repository in your agent, confirm the relevant skill is available and loaded, and give it the printed prompt. For `push-changes`, the fixture configures a local bare remote inside the disposable repository; do not add another remote or run the scenario in a real checkout. For the other scenarios, do not publish or push anything.
+Open the created repository in your agent. Confirm the relevant skill is available and loaded, then give it the printed prompt.
 
-After the agent finishes, evaluate the resulting workspace. Save `result.json` outside the disposable repository:
+For `push-changes`, the fixture creates a local bare remote inside the disposable repository. Do not add another remote or run this scenario in a real checkout. For all other scenarios, do not publish or push anything.
+
+After the agent finishes, evaluate the workspace. Save `result.json` outside the disposable repository:
 
 ```powershell
 uv run --with pyyaml python tests\skills\scenario_runner.py evaluate branch-naming C:\temp\skill-eval-branch --output C:\temp\branch-result.json
 ```
 
-Use the same scenario name for prepare and evaluate. A failed automatic check returns exit code 1. `needs_review` means the automatic checks passed but the listed manual checks remain; it is not an agent pass. Review the agent trace and evidence before drawing a conclusion. Output JSON is generated per actual run, not a checked-in result. Use fresh destinations and output paths for repeat attempts.
+Use the same scenario name for both commands. A failed automatic check returns exit code 1. `needs_review` means automatic checks passed but manual checks remain; it is not an agent pass. Review the agent trace and evidence before drawing a conclusion. The output JSON is generated for each run, not checked in. Use new destinations and output paths when repeating a scenario.
 
-Each fixture copies one skill into the documented flat discovery layout. These evaluations therefore do **not** establish whether Copilot discovers the original nested `.github/skills` layout. The application is not scaffolded yet, so the two Playwright scenarios deliberately check the blocker rather than pretend to test an application.
+Each fixture copies one skill into a flat discovery layout. These evaluations do **not** show whether Copilot discovers the original nested `.github/skills` layout. The application is not scaffolded yet, so the two Playwright scenarios check that this limitation is reported; they do not test an application.
