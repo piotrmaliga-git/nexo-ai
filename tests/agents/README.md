@@ -1,6 +1,6 @@
 # Agent evaluation scenarios
 
-These scenarios test observable outcomes of the repository's `Executor` and `Orchestrator` agents in disposable Git repositories. The evaluator does not launch agents or prove that an agent, delegation, or validation command ran. It produces `needs_review` when automatic checks pass; inspect the actual execution trace before treating the scenario as successful.
+These scenarios check observable results from the `Executor` and `Orchestrator` agents in disposable Git repositories. The evaluator does not launch agents or verify that an agent ran, that delegation happened, or that a validation command ran. When automatic checks pass, it returns `needs_review`. Inspect the execution trace before treating the scenario as successful.
 
 | Agent | Scenarios |
 |---|---|
@@ -21,7 +21,9 @@ For an actual agent attempt, create a **new, nonexistent** disposable repository
 uv run --with pyyaml python tests\agents\agent_scenario_runner.py prepare executor scenario C:\temp\agent-eval
 ```
 
-Open the fixture repository in the appropriate agent runtime and confirm the requested custom agent is available. Give it the printed prompt; the fixture has no remote and must not be used to push. Capture the agent's final JSON response in `C:\temp\agent-response.json`, outside the fixture, then evaluate:
+Open the fixture in the appropriate agent runtime. Confirm the requested custom agent is available, then give it the printed prompt. The fixture has no remote; do not use it to push.
+
+Save the agent's final JSON response as `C:\temp\agent-response.json`, outside the fixture, then evaluate:
 
 ```powershell
 uv run --with pyyaml python tests\agents\agent_scenario_runner.py evaluate executor scenario C:\temp\agent-eval --response C:\temp\agent-response.json --output C:\temp\agent-result.json
