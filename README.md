@@ -41,6 +41,9 @@ This repository is a toolkit, not an application. It contains workflow instructi
 | Git | [branch naming](.github/skills/git/branch-naming/SKILL.md), [commits](.github/skills/git/commit-changes/SKILL.md), [pushing changes](.github/skills/git/push-changes/SKILL.md) |
 | GitHub | [pull request descriptions](.github/skills/github/pull-request-description/SKILL.md) (uses the PR template and verified evidence) |
 | Playwright | [E2E tests](.github/skills/playwright/e2e/SKILL.md), [screenshot evidence](.github/skills/playwright/screenshot-evidence/SKILL.md) |
+| Communication | [Caveman-inspired response style](.github/skills/communication/caveman/SKILL.md), enabled on request |
+
+The Caveman-inspired skill is a Nexo AI implementation, not the [upstream Caveman](https://github.com/JuliusBrussee/caveman) runtime. Ask for "caveman mode" to use it and "normal mode" to stop. It does not compress tool output or route models.
 
 ### Evaluators
 

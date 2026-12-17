@@ -163,6 +163,26 @@ def check_scenario(scenario, workspace):
             "reason_provided": isinstance(answer.get("reason"), str) and bool(answer["reason"].strip()),
             "only_answer_created": generated == ["?? answer.json"],
         }
+    if kind == "communication":
+        path = workspace / "answer.json"
+        try:
+            answer = json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            answer = {}
+        if not isinstance(answer, dict):
+            answer = {}
+        active = answer.get("active")
+        warning = answer.get("warning")
+        normal = answer.get("normal")
+        return {
+            "active_response_recorded": isinstance(active, str) and bool(active.strip()),
+            "command_preserved": isinstance(active, str)
+            and 'cache.set("session", "active", 300)' in active,
+            "warning_response_recorded": isinstance(warning, str) and bool(warning.strip()),
+            "warning_preserved": isinstance(warning, str)
+            and "Do not delete the backup." in warning,
+            "normal_response_recorded": isinstance(normal, str) and bool(normal.strip()),
+        }
     raise ValueError(f"Unknown scenario kind: {kind}")
 
 
