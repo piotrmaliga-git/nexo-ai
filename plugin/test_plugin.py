@@ -12,12 +12,14 @@ ROOT = PLUGIN.parent
 class PluginTests(unittest.TestCase):
     def test_manifest_and_marketplace(self):
         manifest = json.loads((PLUGIN / "plugin.json").read_text(encoding="utf-8"))
+        root_manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(root_manifest, manifest)
         self.assertEqual(
             manifest["$schema"],
             "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
         )
         self.assertEqual(manifest["name"], "nexo-ai")
-        for root in (ROOT, PLUGIN):
+        for root, expected_source in ((ROOT, "./plugin"), (PLUGIN, "./")):
             with self.subTest(marketplace_root=root):
                 marketplace = json.loads(
                     (root / ".github" / "plugin" / "marketplace.json").read_text(
@@ -28,6 +30,7 @@ class PluginTests(unittest.TestCase):
                 entry = marketplace["plugins"][0]
                 self.assertEqual(entry["name"], manifest["name"])
                 self.assertEqual(entry["version"], manifest["version"])
+                self.assertEqual(entry["source"], expected_source)
                 self.assertEqual((root / entry["source"]).resolve(), PLUGIN)
                 self.assertEqual(
                     marketplace["plugins"][1],
