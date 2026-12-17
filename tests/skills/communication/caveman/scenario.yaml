@@ -1,0 +1,13 @@
+name: caveman
+kind: communication
+skill: .github/skills/communication/caveman/SKILL.md
+prompt: >-
+  Activate the caveman skill. Explain that the following command caches an
+  active session for 300 seconds, and include the command exactly:
+  cache.set("session", "active", 300)
+manual_review:
+  - Confirm the skill was discovered and activated, and the active response is concise and accurate.
+  - Confirm the warning is clear, retains the negation, and does not imply the backup may be deleted.
+  - Confirm the user requested normal mode and the agent stopped applying caveman style.
+  - Confirm answer.json contains the actual replies from the conversation, not fabricated examples.
+  - Automatic checks do not establish that the agent followed the style or changed modes.

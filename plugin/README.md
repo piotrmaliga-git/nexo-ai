@@ -5,7 +5,7 @@ An [Agent Plugins 1.0](https://docs.github.com/en/copilot/concepts/customization
 ## What it contains
 
 - The **Orchestrator** and **Executor** agents (Copilot-specific).
-- Six skills: `branch-naming`, `commit-changes`, `push-changes`, `pull-request-description`, `e2e`, and `screenshot-evidence`.
+- Seven skills: `branch-naming`, `commit-changes`, `push-changes`, `pull-request-description`, `e2e`, `screenshot-evidence`, and `caveman`.
 - MCP configuration for the read-only GitHub endpoint, plus Playwright and Chrome DevTools (both pinned to specific versions).
 
 The marketplace also lists [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin; install it in step 4 of the [installation guide](#install-from-the-marketplace).
@@ -94,10 +94,12 @@ Confirm that both `nexo-ai` and `tokeneconomizer` are listed. Then start a new C
 In a fresh session, check that:
 
 - the plugins `nexo-ai` and `tokeneconomizer` are enabled;
-- the Orchestrator and Executor agents and the six skills appear;
+- the Orchestrator and Executor agents and the seven skills appear;
 - the GitHub, Playwright, and Chrome DevTools MCP servers are available.
 
 Installing the plugin does not guarantee its instructions are selected or followed.
+
+The `caveman` skill is a Nexo AI response style inspired by [Caveman](https://github.com/JuliusBrussee/caveman). Ask for "caveman mode" to activate it and "normal mode" to stop. It is not the upstream runtime and does not compress tool output or route models.
 
 ## Requirements and limitations
 

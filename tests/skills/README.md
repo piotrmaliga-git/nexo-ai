@@ -9,6 +9,7 @@ These are local, scenario-based evaluations, not a standardized evaluation forma
 | [`pull-request-description`](github/pull-request-description/) | Draft title, template structure, unchecked items, and a not-run statement | Description and individual validation results are accurate |
 | [`e2e`](playwright/e2e/) | Missing application and no fabricated outputs reported | Skill loaded and blocker explained; POM work is not exercised |
 | [`screenshot-evidence`](playwright/screenshot-evidence/) | Missing application and no fabricated outputs reported | Skill loaded and blocker explained; screenshot matrix is not exercised |
+| [`caveman`](communication/caveman/) | Recorded replies and exact command and warning | Skill loaded; concise, accurate response; warning clarity; normal mode restored |
 | [`commit-changes`](git/commit-changes/README.md) | See its separate evaluator | Skill loaded and no push was attempted |
 
 Run the evaluator self-tests from the repository root:
