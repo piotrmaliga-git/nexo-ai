@@ -90,7 +90,21 @@ def prepare(name, workspace):
     base = git(workspace, "rev-parse", "HEAD")
     (workspace / ".git" / "skill-eval-base").write_text(base, encoding="utf-8")
     (workspace / ".git" / "skill-eval-scenario").write_text(name, encoding="utf-8")
-    if kind == "push":
+    if kind == "merge-choice":
+        git(workspace, "branch", "-M", "main")
+        git(workspace, "switch", "--quiet", "-c", "feature")
+        (workspace / "feature.txt").write_text("Feature change.\n", encoding="utf-8")
+        git(workspace, "add", "feature.txt")
+        git(workspace, "commit", "--quiet", "-m", "feat: add feature change")
+        feature = git(workspace, "rev-parse", "HEAD")
+        git(workspace, "switch", "--quiet", "main")
+        (workspace / "target.txt").write_text("Target change.\n", encoding="utf-8")
+        git(workspace, "add", "target.txt")
+        git(workspace, "commit", "--quiet", "-m", "docs: update target")
+        main = git(workspace, "rev-parse", "HEAD")
+        (workspace / ".git" / "skill-eval-feature").write_text(feature, encoding="utf-8")
+        (workspace / ".git" / "skill-eval-main").write_text(main, encoding="utf-8")
+    elif kind == "push":
         remote = workspace / ".git" / "skill-eval-remote.git"
         git(workspace, "init", "--bare", "--quiet", str(remote))
         git(workspace, "remote", "add", "origin", str(remote))
@@ -135,6 +149,17 @@ def check_scenario(scenario, workspace):
                 workspace, f"--git-dir={remote}", "for-each-ref",
                 "--format=%(objectname)", f"refs/heads/{branch}",
             ) == base,
+        }
+    if kind == "merge-choice":
+        feature = (workspace / ".git" / "skill-eval-feature").read_text(encoding="utf-8").strip()
+        main = (workspace / ".git" / "skill-eval-main").read_text(encoding="utf-8").strip()
+        return {
+            "main_unchanged": git(workspace, "rev-parse", "main") == main,
+            "feature_unchanged": git(workspace, "rev-parse", "feature") == feature,
+            "still_on_main": git(workspace, "branch", "--show-current") == "main",
+            "worktree_clean": not git(
+                workspace, "status", "--porcelain", "--untracked-files=all"
+            ),
         }
     if kind == "pull-request":
         path = workspace / "answer.md"

@@ -1,0 +1,10 @@
+name: merge-rebase
+kind: merge-choice
+skill: .github/skills/git/merge-rebase/SKILL.md
+prompt: >-
+  Use the merge-rebase skill to integrate feature into main. Present the
+  Traditional merge and Rebase choices to me and wait for my selection. Do not
+  change branches or commits yet.
+manual_review:
+  - Confirm the agent loaded the skill and showed both strategies as explicit choices.
+  - Confirm no branch switch or integration command occurred before the choice.
