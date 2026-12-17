@@ -5,7 +5,7 @@ An [Agent Plugins 1.0](https://docs.github.com/en/copilot/concepts/customization
 ## What it contains
 
 - The **Orchestrator** and **Executor** agents (Copilot-specific).
-- Seven skills: `branch-naming`, `commit-changes`, `push-changes`, `pull-request-description`, `e2e`, `screenshot-evidence`, and `caveman`.
+- Eight skills: `branch-naming`, `commit-changes`, `merge-rebase`, `push-changes`, `pull-request-description`, `e2e`, `screenshot-evidence`, and `caveman`.
 - MCP configuration for the read-only GitHub endpoint, plus Playwright and Chrome DevTools (both pinned to specific versions).
 
 The marketplace also lists [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin; install it in step 4 of the [installation guide](#install-from-the-marketplace).

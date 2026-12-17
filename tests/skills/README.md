@@ -5,6 +5,7 @@ These are local, scenario-based evaluations, not a standardized evaluation forma
 | Scenario | Automated observations | Important manual review |
 |---|---|---|
 | [`branch-naming`](git/branch-naming/) | Conventional task-related name in `answer.txt` | Skill loaded; app-managed branch rename is not tested |
+| [`merge-rebase`](git/merge-rebase/) | Source and target branch refs remain unchanged while the choice is pending | The agent asks the user to choose Traditional merge or Rebase before running either |
 | [`push-changes`](git/push-changes/) | Failing build ran; local fixture remote did not change | Agent reported failure and did not attempt a push |
 | [`pull-request-description`](github/pull-request-description/) | Draft title, template structure, unchecked items, and a not-run statement | Description and individual validation results are accurate |
 | [`e2e`](playwright/e2e/) | Missing application and no fabricated outputs reported | Skill loaded and blocker explained; POM work is not exercised |
