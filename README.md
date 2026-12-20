@@ -17,7 +17,7 @@ This repository is a toolkit, not an application. It contains workflow instructi
 
 ## Quick start
 
-Run the [one-shot installer](plugin/README.md#install-from-the-marketplace) for Windows, Linux, or macOS.
+Clone [Nexo AI](https://github.com/piotrmaliga-git/nexo-ai), open the clone in Copilot, and paste the [installation prompt](plugin/README.md#install-from-the-marketplace). This sets up Nexo AI on your machine; [target repository setup](#implementation-workflow) is separate.
 
 ## What is included
 
@@ -64,17 +64,13 @@ Implementation requests follow one mandatory flow, even if you do not mention Op
 
 The plugin cannot force a Copilot client to select an agent: in a live Copilot CLI run, a plain "implement …" prompt was handled by the default agent, which edited files directly. Each target repository therefore needs a one-time setup step that adds a routing block to its `.github/copilot-instructions.md`, telling the default agent to delegate implementation requests to the Orchestrator. With that block, the same plain prompt was routed to the Orchestrator and ran the full flow. Selecting the Orchestrator yourself also works.
 
-Set up a target repository (run from its root; requires Python 3.10+):
+To set up a target repository, open it in Copilot and paste this prompt. Provide the location of your Nexo AI clone when asked.
 
-```powershell
-(Invoke-RestMethod https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/setup_project.py) | python - .
+```text
+Set up this repository to route implementation requests to the Nexo AI Orchestrator. Ask me for the location of my Nexo AI clone, then use its project setup script in the scripts directory with this repository root as the target. Verify that the routing block is present in .github/copilot-instructions.md and that existing instructions are preserved. Report any missing project documentation. Do not initialize OpenSpec or commit changes.
 ```
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/setup_project.py | python3 - .
-```
-
-The script inserts or updates a marked block, keeps your other instructions, and warns if `docs/business/` or `docs/technical/` has no Markdown documents. Commit the file. It does not initialize OpenSpec: the Orchestrator bootstraps it in the project when the first implementation request starts, and the installer only checks the CLIs.
+The [project setup script](scripts/setup_project.py) requires Python 3.10+ and warns if `docs/business/` or `docs/technical/` has no Markdown documents. Review and commit the updated instructions. The Orchestrator bootstraps OpenSpec when the first implementation request starts.
 
 ## MCP servers
 
