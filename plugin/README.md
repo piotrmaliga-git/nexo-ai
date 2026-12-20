@@ -13,6 +13,7 @@ The installer also installs [Microsoft TokenEconomizer](https://github.com/micro
 ## Contents
 
 - [Install from the marketplace](#install-from-the-marketplace)
+- [Manual installation](#manual-installation)
 - [Troubleshooting and removal](#troubleshooting-and-removal)
 - [VS Code and the Copilot app](#vs-code-and-the-copilot-app)
 - [Verify and use](#verify-and-use)
@@ -25,10 +26,10 @@ The installer also installs [Microsoft TokenEconomizer](https://github.com/micro
 2. Open the cloned repository in a Copilot session that can run local commands. Paste this prompt:
 
 ```text
-Initialize Nexo AI on this machine from the current repository. Inspect the local installer for my operating system in the scripts directory, explain what it will install or update, and ask for approval before running it. Let me handle any sign-in or permission prompts. Verify that the Nexo AI and TokenEconomizer plugins are installed and enabled, and report any blockers. Do not modify this repository or configure any target projects.
+Initialize Nexo AI on this machine from the current repository. Inspect the local installer for my operating system in the scripts directory, explain what it will install or update, and ask for approval before running it. If I approve, run the installer, let me handle any sign-in or permission prompts, verify that the Nexo AI and TokenEconomizer plugins are installed and enabled, and report any blockers. If I decline, do not run the installer; tell me that I must install Nexo AI manually and list the tools required for a correct setup from the "Manual installation" section of plugin/README.md. Do not modify this repository or configure any target projects.
 ```
 
-Copilot uses the installer in your clone: [Windows](../scripts/install.ps1) or [macOS and Linux](../scripts/install.sh).
+Copilot uses the installer in your clone: [Windows](../scripts/install.ps1) or [macOS and Linux](../scripts/install.sh). If you approve, Copilot runs it. If you decline, nothing is installed and Copilot lists the tools you need to install yourself; see [Manual installation](#manual-installation).
 
 The installer checks for Git, Node.js 22.20.0+ with npm and npx, and Python 3.10+. It keeps compatible prerequisites. If a tool is missing or incompatible, it installs the latest stable version available from the configured package source; some Linux repositories may lag behind upstream.
 
@@ -49,6 +50,25 @@ On other Linux distributions, install missing prerequisites with your package ma
 On macOS, the installer can reuse suitable Homebrew Node.js and Python installations even if they are not on `PATH`. It adds their paths only while the installer runs and does not change your shell configuration. To make Node.js 20+ available in new terminals for the browser MCP servers, add Homebrew's `bin` directory to your shell configuration.
 
 TokenEconomizer runs repository hooks only after you trust its source and approve them. Browser MCP servers require a compatible browser; GitHub MCP may require separate authentication. Start a new Copilot session after installation.
+
+## Manual installation
+
+If you decline the installer, install and configure these yourself:
+
+| Tool | Requirement | Manual step |
+|---|---|---|
+| Git | Available on `PATH`. | Install with your package manager. |
+| Node.js | 22.20.0+ with `npm` and `npx` on `PATH`. | Install with your package manager. |
+| Python | 3.10+ (`python` or `py` on Windows, `python3` on macOS and Linux). | Install with your package manager. |
+| GitHub Copilot CLI | `copilot` on `PATH`, signed in with a Copilot-enabled account. | Install it, then run `copilot update` and `copilot login`. |
+| Nexo AI marketplace | `nexo-ai-marketplace` registered from `piotrmaliga-git/nexo-ai`. | `copilot plugin marketplace add piotrmaliga-git/nexo-ai` |
+| Nexo AI plugin | Installed and enabled. | `copilot plugin install nexo-ai@nexo-ai-marketplace` |
+| TokenEconomizer plugin | Installed and enabled. | `copilot plugin install tokeneconomizer@nexo-ai-marketplace` |
+| Caveman CLI | `caveman` on `PATH`. | `npm install --global @caveman-ai/cli@latest` |
+| OpenSpec CLI | `openspec` on `PATH`. | `npm install --global @fission-ai/openspec@latest` |
+| Browser (optional) | Chrome or another compatible browser for the Playwright and Chrome DevTools MCP servers. | Install a supported browser. |
+
+Then run `copilot plugin list` to confirm both plugins are enabled, and start a new Copilot session.
 
 ## Troubleshooting and removal
 
