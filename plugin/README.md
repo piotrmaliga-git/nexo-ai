@@ -21,19 +21,14 @@ The installer also installs [Microsoft TokenEconomizer](https://github.com/micro
 
 ## Install from the marketplace
 
-Run one command in a terminal:
+1. Clone [the Nexo AI repository](https://github.com/piotrmaliga-git/nexo-ai) using your Git client.
+2. Open the cloned repository in a Copilot session that can run local commands. Paste this prompt:
 
-**Windows:**
-
-```powershell
-& { $f = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName() + '.ps1'); try { Invoke-WebRequest 'https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/install.ps1' -OutFile $f -ErrorAction Stop; & $f } finally { Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue } }
+```text
+Initialize Nexo AI on this machine from the current repository. Inspect the local installer for my operating system in the scripts directory, explain what it will install or update, and ask for approval before running it. Let me handle any sign-in or permission prompts. Verify that the Nexo AI and TokenEconomizer plugins are installed and enabled, and report any blockers. Do not modify this repository or configure any target projects.
 ```
 
-**Linux or macOS:**
-
-```bash
-sh -c 'f=$(mktemp) || exit 1; trap '\''rm -f "$f"'\'' EXIT; curl -fsSL https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/install.sh -o "$f" && sh "$f"'
-```
+Copilot uses the installer in your clone: [Windows](../scripts/install.ps1) or [macOS and Linux](../scripts/install.sh).
 
 The installer checks for Git, Node.js 22.20.0+ with npm and npx, and Python 3.10+. It keeps compatible prerequisites. If a tool is missing or incompatible, it installs the latest stable version available from the configured package source; some Linux repositories may lag behind upstream.
 
@@ -42,8 +37,6 @@ If Copilot CLI is missing, the installer installs it and checks for updates. It 
 The installer also checks for the upstream Caveman and OpenSpec CLIs. It installs either missing CLI globally with npm and leaves existing commands alone. It does not configure Caveman for your agents or run `openspec init` in your project. Your npm global bin directory must be writable by npm and available on `PATH`.
 
 The installer sets up your machine, not your projects. To route plain implementation requests to the Orchestrator, set up each target repository once, as described in [Implementation workflow](../README.md#implementation-workflow).
-
-By default, both commands download the installer from the repository's `main` branch. You can also run the installer from `scripts/` in a checkout.
 
 Automatic prerequisite installation requires:
 
