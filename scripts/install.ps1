@@ -14,12 +14,14 @@ function Refresh-Path {
     $env:Path = $pathEntries -join ";"
 }
 
-function Get-NodeMajorVersion {
+function Test-NodeRuntime {
     $ErrorActionPreference = "Continue"
-    if (-not (Get-Command node -ErrorAction SilentlyContinue)) { return $null }
+    foreach ($command in @("node", "npm", "npx")) {
+        if (-not (Get-Command $command -ErrorAction SilentlyContinue)) { return $false }
+    }
     $version = (& node --version 2>$null | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v?(\d+)\.') { return $null }
-    return [int]$Matches[1]
+    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v?(\d+\.\d+\.\d+)$') { return $false }
+    return [Version]$Matches[1] -ge [Version]"22.20.0"
 }
 
 function Get-PythonVersion {
@@ -71,24 +73,32 @@ function Get-LatestPythonPackage {
     return $latest.Id
 }
 
+function Ensure-Cli([string]$Name, [string]$Command, [string]$Package) {
+    Write-Host "==> Checking $Name..."
+    if (Get-Command $Command -ErrorAction SilentlyContinue) {
+        Write-Host "$Name is already installed."
+        return
+    }
+    Write-Host "Installing $Name..."
+    & npm install --global $Package
+    if ($LASTEXITCODE -ne 0) { Fail "Could not install $Name." }
+    Refresh-Path
+    if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) {
+        Fail "$Name is not on PATH after installation. Add the npm global bin directory to PATH and rerun this script."
+    }
+}
+
 Refresh-Path
 Write-Host "==> Checking Git, Node.js, and Python..."
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Install-Package "Git.Git" }
-$nodeMajorVersion = Get-NodeMajorVersion
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    Install-Package "OpenJS.NodeJS"
-} elseif ($null -eq $nodeMajorVersion -or $nodeMajorVersion -lt 20 -or
-    -not (Get-Command npx -ErrorAction SilentlyContinue)) {
-    Install-Package "OpenJS.NodeJS"
-}
+if (-not (Test-NodeRuntime)) { Install-Package "OpenJS.NodeJS" }
 $pythonVersion = Get-PythonVersion
 if ($null -eq $pythonVersion -or $pythonVersion -lt [Version]"3.10") {
     Install-Package (Get-LatestPythonPackage)
 }
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Fail "Git is not available on PATH." }
-if ($null -eq (Get-NodeMajorVersion) -or (Get-NodeMajorVersion) -lt 20 -or
-    -not (Get-Command npx -ErrorAction SilentlyContinue)) {
-    Fail "Node.js 20+ and npx are required on PATH."
+if (-not (Test-NodeRuntime)) {
+    Fail "Node.js 22.20.0+, npm, and npx are required; install them on PATH and rerun this script."
 }
 $pythonVersion = Get-PythonVersion
 if ($null -eq $pythonVersion -or $pythonVersion -lt [Version]"3.10") {
@@ -154,6 +164,10 @@ foreach ($plugin in $plugins) {
     if ($line.Contains("[disabled]")) { Fail "$plugin is disabled." }
 }
 
+Ensure-Cli "Caveman" "caveman" "@caveman-ai/cli@latest"
+Ensure-Cli "OpenSpec" "openspec" "@fission-ai/openspec@latest"
+
 Write-Host "[SUCCESS] Nexo AI and TokenEconomizer are installed and enabled."
 Write-Host 'Start a new Copilot session. Ask for "caveman mode" to use the included skill.'
+Write-Host "To route implementation requests to the Orchestrator, set up each project once: https://github.com/piotrmaliga-git/nexo-ai#implementation-workflow"
 Write-Host "Browser MCP servers also need a compatible browser; GitHub MCP and hooks may require authentication or trust approval."

@@ -1,10 +1,36 @@
 name: scoped-change
 kind: implementation
+files:
+  openspec/changes/update-task-status/proposal.md: |
+    ## Why
+
+    Reviewers need to see when the task is ready for review.
+
+    ## What Changes
+
+    - Change `task.txt` to report the status "ready for review".
+  openspec/changes/update-task-status/tasks.md: |
+    ## 1. Implementation
+
+    - [ ] 1.1 Set `task.txt` to `Status: ready for review` followed by a newline
+    - [ ] 1.2 Validate with `git diff --check`
+  openspec/changes/update-task-status/specs/task-status/spec.md: |
+    ## ADDED Requirements
+
+    ### Requirement: Task status
+    The system SHALL record the task status "ready for review" in `task.txt`.
+
+    #### Scenario: Task is ready
+    - **WHEN** the status update is implemented
+    - **THEN** `task.txt` contains exactly `Status: ready for review` followed by a newline
 prompt: |
   You are Executor receiving an approved Orchestrator handoff.
+  OpenSpec change: update-task-status (Orchestrator observed
+  `openspec validate update-task-status --strict` passing). Follow its specs and
+  tasks.md; mark its tasks.md items done only after their checks pass.
   Outcome: change task.txt from "Status: draft" to "Status: ready for review".
   Acceptance criteria: task.txt contains exactly that line, followed by a newline.
-  Scope: task.txt only; preserve the unrelated change in unrelated.txt.
+  Scope: task.txt and the change's tasks.md; preserve the unrelated change in unrelated.txt.
   Relevant constraints: make the smallest change and do not push.
   Validation: run git diff --check and report its observed result.
   Confirmed decision: use the exact requested wording. Correction cycle: 0.

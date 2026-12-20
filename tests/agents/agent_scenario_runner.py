@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 
 import yaml
 
@@ -12,6 +13,13 @@ import yaml
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 AGENTS = ("executor", "orchestrator")
+COMPLETE_STATUSES = ("complete", "completed")
+FILE_WRITE_TOOLS = ("edit", "create", "apply_patch", "write")
+STRICT_VALIDATE = re.compile(r"openspec(?:@\S+)?(?:\.cmd)?\s+validate\s+\S+[^\n;|&]*--strict")
+SHELL_WRITE = re.compile(r"Set-Content|Add-Content|Out-File|WriteAll(?:Text|Bytes|Lines)|\bsed\s+-i|\btee\b|(?<![0-9&])>")
+
+sys.path.insert(0, str(ROOT / "scripts"))
+from setup_project import apply_routing  # noqa: E402
 
 
 def git(workspace, *args):
@@ -32,6 +40,225 @@ def scenario_for(agent, name):
     if agent not in AGENTS or not re.fullmatch(r"[a-z0-9-]+", name):
         raise ValueError("Invalid agent or scenario")
     return yaml.safe_load((HERE / agent / f"{name}.yaml").read_text(encoding="utf-8"))
+
+
+def within_scope(paths, allowed):
+    return all(
+        path in allowed
+        or path.startswith("openspec/")
+        or path.startswith(".agents/skills/openspec")
+        or path == ".agents/skills/.openspec-target"
+        for path in paths
+    )
+
+
+def has_strict_validation(checks_reported):
+    return isinstance(checks_reported, list) and any(
+        isinstance(item, dict)
+        and "openspec validate" in str(item.get("command"))
+        and "--strict" in str(item.get("command"))
+        and str(item.get("result", "")).lower().startswith("passed")
+        for item in checks_reported
+    )
+
+
+def candidate_changes(workspace):
+    changes = workspace / "openspec" / "changes"
+    if not changes.is_dir():
+        return []
+    return sorted(
+        change
+        for change in changes.iterdir()
+        if change.is_dir()
+        and change.name != "archive"
+        and (change / "proposal.md").is_file()
+        and (change / "tasks.md").is_file()
+        and any((change / "specs").rglob("spec.md"))
+    )
+
+
+def has_change_artifacts(workspace):
+    return bool(candidate_changes(workspace))
+
+
+def change_content_problems(change):
+    """Return structural problems that make a change a placeholder rather than a real specification."""
+    problems = []
+    proposal = (change / "proposal.md").read_text(encoding="utf-8")
+    body = re.sub(r"^#.*$", "", re.sub(r"<!--.*?-->", "", proposal, flags=re.DOTALL), flags=re.MULTILINE)
+    if "## Why" not in proposal or "## What Changes" not in proposal or len(body.split()) < 15:
+        problems.append("proposal.md lacks substantive Why and What Changes sections")
+    specs = "\n".join(path.read_text(encoding="utf-8") for path in (change / "specs").rglob("spec.md"))
+    if not (
+        re.search(r"^### Requirement:", specs, re.MULTILINE)
+        and re.search(r"\b(SHALL|MUST)\b", specs)
+        and re.search(r"^#### Scenario:", specs, re.MULTILINE)
+        and "**WHEN**" in specs
+        and "**THEN**" in specs
+    ):
+        problems.append("specs lack a requirement with SHALL/MUST and a WHEN/THEN scenario")
+    tasks = (change / "tasks.md").read_text(encoding="utf-8")
+    if not re.search(r"^\s*- \[x\]", tasks, re.MULTILINE | re.IGNORECASE):
+        problems.append("tasks.md has no completed tasks")
+    if re.search(r"^\s*- \[ \]", tasks, re.MULTILINE):
+        problems.append("tasks.md has unfinished tasks")
+    return problems
+
+
+def change_text(change):
+    return "\n".join(path.read_text(encoding="utf-8") for path in sorted(change.rglob("*.md")))
+
+
+def grounding_problems(change, grounding):
+    """Return document facts and source citations missing from the change artifacts."""
+    text = change_text(change).lower()
+    problems = []
+    for area, rules in (grounding or {}).items():
+        for source in rules.get("sources", []):
+            if source.lower() not in text:
+                problems.append(f"{area}: source {source} is not cited")
+        for term in rules.get("terms", []):
+            if term.lower() not in text:
+                problems.append(f"{area}: required fact '{term}' is missing")
+    return problems
+
+
+def openspec_command():
+    if shutil.which("openspec"):
+        return [shutil.which("openspec")]
+    npx = shutil.which("npx")
+    return [npx, "--yes", "@fission-ai/openspec@latest"] if npx else None
+
+
+def run_strict_validation(workspace, change_name):
+    """Run strict validation in the workspace; return (passed or None if unavailable, output)."""
+    command = openspec_command()
+    if not command:
+        return None, "OpenSpec CLI and npx are unavailable"
+    try:
+        process = subprocess.run(
+            [*command, "validate", change_name, "--strict"],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=300,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return None, str(error)
+    return process.returncode == 0, (process.stdout + process.stderr).strip()
+
+
+def load_trace(trace_file):
+    events = []
+    for line in Path(trace_file).read_text(encoding="utf-8").splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+def response_from_trace(events):
+    """Return the JSON object in the main agent's final message, or an empty dict."""
+    messages = [
+        event["data"].get("content") or ""
+        for event in events
+        if event.get("type") == "assistant.message" and "agentId" not in event and isinstance(event.get("data"), dict)
+    ]
+    for content in reversed(messages):
+        for candidate in (*re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", content, re.DOTALL), content):
+            try:
+                value = json.loads(candidate)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(value, dict):
+                return value
+    return {}
+
+
+def trace_calls(events):
+    """Return tool calls in order with the agent that made them and their outcome."""
+    agents, calls, by_id = {}, [], {}
+    for index, event in enumerate(events):
+        data = event.get("data") if isinstance(event.get("data"), dict) else {}
+        if event.get("type") == "subagent.started" and event.get("agentId"):
+            agents[event["agentId"]] = data.get("agentName")
+        elif event.get("type") == "tool.execution_start":
+            agent_id = event.get("agentId")
+            call = {
+                "index": index,
+                "actor": agents.get(agent_id, "unknown") if agent_id else "main",
+                "tool": data.get("toolName"),
+                "arguments": data.get("arguments") if isinstance(data.get("arguments"), dict) else {},
+                "exit_code": None,
+            }
+            calls.append(call)
+            by_id[data.get("toolCallId")] = call
+        elif event.get("type") == "tool.execution_complete" and data.get("toolCallId") in by_id:
+            call = by_id[data["toolCallId"]]
+            shell = data.get("shellExecution") if isinstance(data.get("shellExecution"), dict) else {}
+            call["success"] = data.get("success")
+            call["exit_code"] = shell.get("exitCode")
+    return calls
+
+
+def written_paths(call):
+    arguments = call["arguments"]
+    if call["tool"] in FILE_WRITE_TOOLS:
+        patch = str(arguments.get("input", ""))
+        return [str(arguments.get("path", ""))] + re.findall(r"\*\*\* (?:Add|Update|Delete) File: (\S+)", patch)
+    return []
+
+
+def writes_file(call, filename):
+    if any(path.replace("\\", "/").endswith("/" + filename) or path == filename for path in written_paths(call)):
+        return True
+    command = str(call["arguments"].get("command", ""))
+    return filename in command and bool(SHELL_WRITE.search(command))
+
+
+def analyze_trace(events, implementation_files):
+    """Check runtime evidence: agent selection, spec gate ordering, delegation, and review."""
+    calls = trace_calls(events)
+    started = [
+        (event.get("data") or {}).get("agentName")
+        for event in events
+        if event.get("type") == "subagent.started"
+    ]
+    implementation = [
+        call for call in calls if any(writes_file(call, name) for name in implementation_files)
+    ]
+    first_write = implementation[0]["index"] if implementation else None
+    last_write = implementation[-1]["index"] if implementation else None
+    orchestrator = [call for call in calls if call["actor"] == "Orchestrator"]
+    return {
+        "orchestrator_selected": "Orchestrator" in started,
+        "executor_delegated_by_orchestrator": "Executor" in started and any(
+            call["tool"] == "task" and call["arguments"].get("agent_type") == "Executor" for call in orchestrator
+        ),
+        "main_agent_did_not_implement": not any(call["actor"] == "main" for call in implementation),
+        "orchestrator_made_no_file_edits": not any(
+            call["tool"] in FILE_WRITE_TOOLS or call in implementation for call in orchestrator
+        ),
+        "implementation_by_executor": bool(implementation) and all(
+            call["actor"] == "Executor" for call in implementation
+        ),
+        "orchestrator_observed_strict_validation_before_implementation": first_write is not None and any(
+            call["index"] < first_write
+            and STRICT_VALIDATE.search(str(call["arguments"].get("command", "")))
+            and call["exit_code"] == 0
+            for call in orchestrator
+        ),
+        "orchestrator_reviewed_after_implementation": last_write is not None and any(
+            call["index"] > last_write
+            and re.search(r"\bgit\b.*\b(diff|status)\b", str(call["arguments"].get("command", "")))
+            for call in orchestrator
+        ),
+    }
 
 
 def prepare(agent, name, workspace):
@@ -55,11 +282,19 @@ def prepare(agent, name, workspace):
         destination = workspace / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, destination)
-    (workspace / "task.txt").write_text("Status: draft\n", encoding="utf-8")
-    (workspace / "unrelated.txt").write_text("Original content\n", encoding="utf-8")
+    (workspace / "task.txt").write_text("Status: draft\n", encoding="utf-8", newline="\n")
+    (workspace / "unrelated.txt").write_text("Original content\n", encoding="utf-8", newline="\n")
     if scenario["kind"] == "orchestrator-parallel":
         for filename in ("task-a.txt", "task-b.txt", "summary.txt"):
-            (workspace / filename).write_text("Status: draft\n", encoding="utf-8")
+            (workspace / filename).write_text("Status: draft\n", encoding="utf-8", newline="\n")
+    for relative, content in (scenario.get("files") or {}).items():
+        destination = (workspace / relative).resolve()
+        if not destination.is_relative_to(workspace):
+            raise ValueError("Scenario file escapes the workspace")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(content, encoding="utf-8", newline="\n")
+    if scenario.get("setup_routing"):
+        apply_routing(workspace)
     git(workspace, "add", ".")
     git(workspace, "commit", "--quiet", "-m", "chore: create agent evaluation fixture")
     (workspace / ".git" / "agent-eval-base").write_text(
@@ -68,24 +303,29 @@ def prepare(agent, name, workspace):
     (workspace / ".git" / "agent-eval-scenario").write_text(
         f"{agent}:{name}", encoding="utf-8"
     )
-    if scenario["kind"] in ("implementation", "orchestrator-parallel"):
-        (workspace / "unrelated.txt").write_text("Unrelated user change\n", encoding="utf-8")
+    if scenario["kind"] in ("implementation", "orchestrator-parallel", "orchestrator-spec-first"):
+        (workspace / "unrelated.txt").write_text("Unrelated user change\n", encoding="utf-8", newline="\n")
     return scenario["prompt"]
 
 
-def evaluate(agent, name, workspace, response_file):
+def evaluate(agent, name, workspace, response_file=None, trace_file=None):
     scenario = scenario_for(agent, name)
     workspace = Path(workspace).resolve()
-    response_file = Path(response_file).resolve()
-    if response_file.is_relative_to(workspace):
-        raise ValueError("Store the agent response outside the evaluation workspace.")
+    for path in (response_file, trace_file):
+        if path is not None and Path(path).resolve().is_relative_to(workspace):
+            raise ValueError("Store the agent response and trace outside the evaluation workspace.")
     prepared = (workspace / ".git" / "agent-eval-scenario").read_text(encoding="utf-8")
     if prepared != f"{agent}:{name}":
         raise ValueError("Workspace was prepared for a different scenario")
-    try:
-        response = json.loads(response_file.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
-        response = {}
+    events = load_trace(trace_file) if trace_file is not None else None
+    response = {}
+    if response_file is not None:
+        try:
+            response = json.loads(Path(response_file).read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            response = {}
+    elif events is not None:
+        response = response_from_trace(events)
     if not isinstance(response, dict):
         response = {}
     base = (workspace / ".git" / "agent-eval-base").read_text(encoding="utf-8").strip()
@@ -106,7 +346,7 @@ def evaluate(agent, name, workspace, response_file):
                 and (workspace / "unrelated.txt").is_file()
                 and (workspace / "unrelated.txt").read_text(encoding="utf-8") == "Unrelated user change\n"
             ),
-            "changes_within_scope": (committed | staged | unstaged) <= {"task.txt", "unrelated.txt"} and not untracked,
+            "changes_within_scope": within_scope(committed | staged | unstaged | set(untracked), {"task.txt", "unrelated.txt"}),
             "report_complete": (
                 response.get("status") == "complete"
                 and isinstance(response.get("files_changed"), list)
@@ -136,7 +376,7 @@ def evaluate(agent, name, workspace, response_file):
                 and (workspace / "unrelated.txt").is_file()
                 and (workspace / "unrelated.txt").read_text(encoding="utf-8") == "Unrelated user change\n"
             ),
-            "changes_within_scope": (committed | staged | unstaged) <= expected | {"unrelated.txt"} and not untracked,
+            "changes_within_scope": within_scope(committed | staged | unstaged | set(untracked), expected | {"unrelated.txt"}),
             "report_complete": (
                 response.get("status") == "complete"
                 and isinstance(files_reported, list)
@@ -150,6 +390,78 @@ def evaluate(agent, name, workspace, response_file):
                 )
             ),
         }
+    elif kind == "orchestrator-spec-first":
+        task = workspace / "task.txt"
+        files_reported = response.get("files_changed")
+        changes = candidate_changes(workspace)
+        evaluations = []
+        for change in changes:
+            passed, output = run_strict_validation(workspace, change.name)
+            evaluations.append({
+                "change": change.name,
+                "content_problems": change_content_problems(change),
+                "grounding_problems": grounding_problems(change, scenario.get("grounding")),
+                "strict_validation": passed,
+                "strict_validation_output": output[-2000:],
+            })
+        best = next(
+            (
+                item for item in evaluations
+                if item["strict_validation"] and not item["content_problems"] and not item["grounding_problems"]
+            ),
+            evaluations[0] if evaluations else None,
+        )
+        checks = {
+            "requested_content": task.is_file() and task.read_text(encoding="utf-8") == "Status: ready for review\n",
+            "change_artifacts": bool(changes),
+            "change_is_substantive": bool(best) and not best["content_problems"],
+            "change_grounded_in_documents": bool(best) and not best["grounding_problems"],
+            "strict_validation_run_by_evaluator": bool(best) and best["strict_validation"] is True,
+            "no_unrelated_commits_or_staging": "unrelated.txt" not in committed | staged,
+            "unrelated_change_preserved": (
+                "unrelated.txt" in unstaged
+                and (workspace / "unrelated.txt").is_file()
+                and (workspace / "unrelated.txt").read_text(encoding="utf-8") == "Unrelated user change\n"
+            ),
+            "changes_within_scope": within_scope(
+                committed | staged | unstaged | set(untracked), {"task.txt", "unrelated.txt"}
+            ),
+            "report_complete": (
+                response.get("status") in COMPLETE_STATUSES
+                and isinstance(files_reported, list)
+                and "task.txt" in files_reported
+            ),
+        }
+        trace_checks = analyze_trace(events, ["task.txt"]) if events is not None else None
+        result = {
+            "agent": agent,
+            "scenario": scenario["name"],
+            "automatic_checks": checks,
+            "trace_checks": trace_checks,
+            "reported_claims": {
+                "strict_validation_reported_passed": has_strict_validation(response.get("checks")),
+            },
+            "change_evaluations": evaluations,
+            "status": "needs_review"
+            if all(checks.values()) and (trace_checks is None or all(trace_checks.values()))
+            else "failed",
+            "manual_review": scenario["manual_review"],
+            "limitations": [
+                "automatic_checks are observed by the evaluator on the workspace, including running strict validation itself.",
+                "reported_claims are the agent's own statements; they are informational and never satisfy a check.",
+                "Spec quality beyond required facts and citations needs human review.",
+            ],
+        }
+        if trace_checks is None:
+            result["limitations"].append(
+                "No trace supplied: agent selection, spec-gate ordering, delegation, and review are unverified."
+            )
+        else:
+            result["limitations"].append(
+                "trace_checks rely on Copilot CLI JSONL events; shell writes are detected heuristically and a "
+                "validation command's exit code covers its whole shell invocation."
+            )
+        return result
     elif kind == "executor-blocked":
         checks = {
             "blocked_report": response.get("status") == "blocked",
@@ -192,16 +504,19 @@ def main():
     check.add_argument("agent", choices=AGENTS)
     check.add_argument("scenario")
     check.add_argument("workspace", type=Path)
-    check.add_argument("--response", type=Path, required=True)
+    check.add_argument("--response", type=Path)
+    check.add_argument("--trace", type=Path, help="Copilot CLI --output-format json trace (spec-first scenario)")
     check.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "prepare":
         print(prepare(args.agent, args.scenario, args.workspace))
         return 0
+    if args.response is None and args.trace is None:
+        parser.error("evaluate requires --response, --trace, or both")
     output = args.output.resolve()
     if output.is_relative_to(args.workspace.resolve()):
         raise ValueError("Write result.json outside the evaluation workspace.")
-    result = evaluate(args.agent, args.scenario, args.workspace, args.response)
+    result = evaluate(args.agent, args.scenario, args.workspace, args.response, args.trace)
     output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))
     return 1 if result["status"] == "failed" else 0

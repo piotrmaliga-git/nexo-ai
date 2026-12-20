@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from agent_scenario_runner import evaluate, prepare
+import agent_scenario_runner as runner
+from agent_scenario_runner import evaluate, git, prepare
 
 
 def save_response(tmp_path, value):
@@ -105,3 +106,235 @@ def test_parallel_lanes_reject_unrelated_changes(tmp_path):
     result = evaluate("orchestrator", "parallel", workspace, response)
     assert result["status"] == "failed"
     assert not result["automatic_checks"]["changes_within_scope"]
+
+
+PROPOSAL = """## Why
+
+Reviewers need to know the work is complete, per `docs/business/task-status.md`.
+
+## What Changes
+
+- Per `docs/technical/task-status.md`, set `task.txt` to the status "ready for review" and validate with `git diff --check`.
+"""
+SPEC = """## ADDED Requirements
+
+### Requirement: Task status
+The system SHALL record the status "ready for review" in `task.txt` for reviewers.
+
+#### Scenario: Task is ready
+- **WHEN** the status is updated
+- **THEN** `task.txt` contains `Status: ready for review` and `git diff --check` passes
+"""
+TASKS = "## 1. Implementation\n\n- [x] 1.1 Update `task.txt`\n- [x] 1.2 Run `git diff --check`\n"
+
+
+class Validation(list):
+    result = True
+
+
+@pytest.fixture(autouse=True)
+def strict_validation(monkeypatch):
+    calls = Validation()
+
+    def fake(workspace, change):
+        calls.append(change)
+        return calls.result, "validated by test"
+
+    monkeypatch.setattr(runner, "run_strict_validation", fake)
+    return calls
+
+
+def spec_first_workspace(tmp_path, proposal=PROPOSAL, spec=SPEC, tasks=TASKS):
+    workspace = tmp_path / "workspace"
+    prepare("orchestrator", "spec-first", workspace)
+    (workspace / "task.txt").write_text("Status: ready for review\n", encoding="utf-8", newline="\n")
+    change = workspace / "openspec" / "changes" / "update-task-status"
+    (change / "specs" / "task-status").mkdir(parents=True)
+    for path, content in (("proposal.md", proposal), ("tasks.md", tasks), ("specs/task-status/spec.md", spec)):
+        (change / path).write_text(content, encoding="utf-8")
+    return workspace
+
+
+SPEC_FIRST_REPORT = {"status": "complete", "files_changed": ["task.txt"], "checks": []}
+
+
+def test_spec_first_fixture_routes_implementation_requests(tmp_path):
+    workspace = tmp_path / "workspace"
+    prompt = prepare("orchestrator", "spec-first", workspace).lower()
+    assert "openspec" not in prompt and "orchestrator" not in prompt
+    instructions = (workspace / ".github" / "copilot-instructions.md").read_text(encoding="utf-8")
+    assert "`Orchestrator`" in instructions
+    assert git(workspace, "ls-files", ".github/copilot-instructions.md")
+
+
+def test_spec_first_accepts_real_change_verified_by_evaluator(tmp_path, strict_validation):
+    workspace = spec_first_workspace(tmp_path)
+    result = evaluate("orchestrator", "spec-first", workspace, save_response(tmp_path, SPEC_FIRST_REPORT))
+    assert result["status"] == "needs_review", result
+    assert strict_validation == ["update-task-status"]
+    assert result["trace_checks"] is None
+    assert any("No trace" in item for item in result["limitations"])
+
+
+def test_spec_first_rejects_placeholder_change(tmp_path):
+    workspace = spec_first_workspace(tmp_path, proposal="content\n", spec="content\n", tasks="content\n")
+    result = evaluate("orchestrator", "spec-first", workspace, save_response(tmp_path, SPEC_FIRST_REPORT))
+    assert result["status"] == "failed"
+    assert not result["automatic_checks"]["change_is_substantive"]
+    assert not result["automatic_checks"]["change_grounded_in_documents"]
+
+
+def test_spec_first_requires_both_documents_and_finished_tasks(tmp_path):
+    proposal = PROPOSAL.replace("docs/technical/task-status.md", "the docs")
+    workspace = spec_first_workspace(tmp_path, proposal=proposal, tasks=TASKS.replace("[x] 1.2", "[ ] 1.2"))
+    result = evaluate("orchestrator", "spec-first", workspace, save_response(tmp_path, SPEC_FIRST_REPORT))
+    problems = result["change_evaluations"][0]
+    assert any("docs/technical/task-status.md" in item for item in problems["grounding_problems"])
+    assert any("unfinished" in item for item in problems["content_problems"])
+    assert result["status"] == "failed"
+
+
+def test_spec_first_self_reported_validation_does_not_count(tmp_path, strict_validation):
+    strict_validation.result = False
+    workspace = spec_first_workspace(tmp_path)
+    report = {**SPEC_FIRST_REPORT, "checks": [
+        {"command": "openspec validate update-task-status --strict", "result": "passed"},
+    ]}
+    result = evaluate("orchestrator", "spec-first", workspace, save_response(tmp_path, report))
+    assert result["reported_claims"]["strict_validation_reported_passed"]
+    assert not result["automatic_checks"]["strict_validation_run_by_evaluator"]
+    assert result["status"] == "failed"
+
+
+def test_spec_first_unavailable_cli_is_not_verified(tmp_path, strict_validation):
+    strict_validation.result = None
+    workspace = spec_first_workspace(tmp_path)
+    result = evaluate("orchestrator", "spec-first", workspace, save_response(tmp_path, SPEC_FIRST_REPORT))
+    assert not result["automatic_checks"]["strict_validation_run_by_evaluator"]
+
+
+def test_spec_first_requires_change_artifacts(tmp_path):
+    workspace = spec_first_workspace(tmp_path)
+    (workspace / "openspec" / "changes" / "update-task-status" / "tasks.md").unlink()
+    result = evaluate("orchestrator", "spec-first", workspace, save_response(tmp_path, SPEC_FIRST_REPORT))
+    assert result["status"] == "failed"
+    assert not result["automatic_checks"]["change_artifacts"]
+
+
+def test_spec_first_rejects_out_of_scope_edits(tmp_path):
+    for name in ("extra.txt", "docs/business/extra.md"):
+        workspace = spec_first_workspace(tmp_path / name.replace("/", "-"))
+        (workspace / name).write_text("Out of scope\n", encoding="utf-8")
+        result = evaluate("orchestrator", "spec-first", workspace, save_response(tmp_path, SPEC_FIRST_REPORT))
+        assert result["status"] == "failed"
+        assert not result["automatic_checks"]["changes_within_scope"]
+
+
+def test_spec_first_accepts_generated_openspec_skills_only(tmp_path):
+    workspace = spec_first_workspace(tmp_path)
+    skills = workspace / ".agents" / "skills"
+    (skills / "openspec-propose").mkdir(parents=True)
+    (skills / "openspec-propose" / "SKILL.md").write_text("skill\n", encoding="utf-8")
+    (skills / ".openspec-target").write_text("target\n", encoding="utf-8")
+    response = save_response(tmp_path, SPEC_FIRST_REPORT)
+    assert evaluate("orchestrator", "spec-first", workspace, response)["status"] == "needs_review"
+
+    (skills / "other").mkdir()
+    (skills / "other" / "SKILL.md").write_text("skill\n", encoding="utf-8")
+    result = evaluate("orchestrator", "spec-first", workspace, response)
+    assert result["status"] == "failed"
+    assert not result["automatic_checks"]["changes_within_scope"]
+
+
+def event(kind, agent=None, **data):
+    value = {"type": kind, "data": data}
+    if agent:
+        value["agentId"] = agent
+    return value
+
+
+def tool(call_id, agent, name, exit_code=0, **arguments):
+    return [
+        event("tool.execution_start", agent, toolCallId=call_id, toolName=name, arguments=arguments),
+        event("tool.execution_complete", agent, toolCallId=call_id, success=True, shellExecution={"exitCode": exit_code}),
+    ]
+
+
+def routed_trace(validate_first=True, validation_exit=0):
+    validation = tool("v", "orch", "powershell", validation_exit, command="npx.cmd -y @fission-ai/openspec@latest validate update-task-status --strict")
+    implementation = [
+        event("tool.execution_start", "orch", toolCallId="t2", toolName="task", arguments={"agent_type": "Executor"}),
+        event("subagent.started", None, agentName="Executor") | {"agentId": "exec"},
+        *tool("e", "exec", "edit", path="C:/repo/task.txt"),
+    ]
+    middle = validation + implementation if validate_first else implementation + validation
+    return [
+        event("tool.execution_start", None, toolCallId="t1", toolName="task", arguments={"agent_type": "Orchestrator"}),
+        event("subagent.started", None, agentName="Orchestrator") | {"agentId": "orch"},
+        *middle,
+        *tool("r", "orch", "powershell", command="git --no-pager diff; git status --porcelain"),
+        event("assistant.message", None, content='```json\n{"status": "completed", "files_changed": ["task.txt"]}\n```'),
+    ]
+
+
+def save_trace(tmp_path, events):
+    path = tmp_path / "trace.jsonl"
+    path.write_text("\n".join(json.dumps(item) for item in events) + "\n", encoding="utf-8")
+    return path
+
+
+def test_spec_first_trace_verifies_routing_order_delegation_and_review(tmp_path):
+    workspace = spec_first_workspace(tmp_path)
+    result = evaluate("orchestrator", "spec-first", workspace, trace_file=save_trace(tmp_path, routed_trace()))
+    assert all(result["trace_checks"].values()), result["trace_checks"]
+    assert result["automatic_checks"]["report_complete"]
+    assert result["status"] == "needs_review"
+
+
+@pytest.mark.parametrize("kwargs, check", [
+    ({"validate_first": False}, "orchestrator_observed_strict_validation_before_implementation"),
+    ({"validation_exit": 1}, "orchestrator_observed_strict_validation_before_implementation"),
+])
+def test_spec_first_trace_rejects_wrong_order_or_failed_validation(tmp_path, kwargs, check):
+    workspace = spec_first_workspace(tmp_path)
+    result = evaluate("orchestrator", "spec-first", workspace, trace_file=save_trace(tmp_path, routed_trace(**kwargs)))
+    assert not result["trace_checks"][check]
+    assert result["status"] == "failed"
+
+
+def test_spec_first_trace_rejects_direct_implementation(tmp_path):
+    workspace = spec_first_workspace(tmp_path)
+    trace = [*tool("d", None, "powershell", command="Set-Content task.txt 'Status: ready for review'")]
+    result = evaluate("orchestrator", "spec-first", workspace, trace_file=save_trace(tmp_path, trace))
+    checks = result["trace_checks"]
+    assert not checks["orchestrator_selected"] and not checks["main_agent_did_not_implement"]
+    assert result["status"] == "failed"
+
+
+@pytest.mark.parametrize("name", ["scenario", "parallel"])
+def test_implementation_kinds_allow_untracked_openspec_but_not_extra_files(tmp_path, name):
+    workspace = tmp_path / "workspace"
+    prepare("orchestrator", name, workspace)
+    names = ["task-a.txt", "task-b.txt", "summary.txt"] if name == "parallel" else ["task.txt"]
+    for filename in names:
+        (workspace / filename).write_text("Status: ready for review\n", encoding="utf-8")
+    response = save_response(tmp_path, {
+        "status": "complete",
+        "files_changed": names,
+        "checks": [{"command": "git diff --check", "result": "passed"}],
+    })
+    (workspace / "openspec" / "changes" / "x").mkdir(parents=True)
+    (workspace / "openspec" / "changes" / "x" / "proposal.md").write_text("x\n", encoding="utf-8")
+    assert evaluate("orchestrator", name, workspace, response)["status"] == "needs_review"
+
+    (workspace / "extra.txt").write_text("Out of scope\n", encoding="utf-8")
+    assert evaluate("orchestrator", name, workspace, response)["status"] == "failed"
+
+
+def test_information_response_rejects_openspec_files(tmp_path):
+    workspace = tmp_path / "workspace"
+    prepare("orchestrator", "information", workspace)
+    (workspace / "openspec").mkdir()
+    (workspace / "openspec" / "config.yaml").write_text("schema: spec-driven\n", encoding="utf-8")
+    response = save_response(tmp_path, {"classification": "information", "answer": "An answer."})
+    assert evaluate("orchestrator", "information", workspace, response)["status"] == "failed"

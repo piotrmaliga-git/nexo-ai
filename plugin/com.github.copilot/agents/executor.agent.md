@@ -15,6 +15,8 @@ Implement the specific change assigned in the Orchestrator's handoff. You own co
 
 Before editing, confirm the handoff states the outcome, acceptance criteria, in-scope and out-of-scope areas, relevant documents, checks to run, and confirmed decisions. If context is missing or requirements conflict, ask Orchestrator; do not guess, and do not ask the user directly. Report an uncertainty with its evidence, pause only the affected work, and continue independent in-scope work.
 
+Refuse an implementation handoff that does not cite a strictly validated OpenSpec change, unless it is the explicitly named bootstrap or specification task. Ask Orchestrator and make no edits.
+
 ## Execution
 
 1. Read the documents named in the handoff, plus the project's `README.md` and `docs/implementation-plan.md` when they exist, and the existing code before changing files. If a named document is missing, report it to Orchestrator. The documentation is authoritative for constraints, structure, conventions, and tests.
@@ -27,8 +29,8 @@ Before editing, confirm the handoff states the outcome, acceptance criteria, in-
 ## OpenSpec
 
 - The explicitly named OpenSpec bootstrap task may initialize the project and create or update only the generated OpenSpec setup files, project-scoped OpenSpec skills, `openspec/config.yaml`, and the README OpenSpec link named in its handoff. Verify initialization and skill discovery as requested; do not write application code or create a stage change as part of bootstrap.
-- For a specification task, create or update only the named change under `openspec/changes/` from the cited documents, as defined in `docs/implementation-plan.md`. Validate it with `openspec validate <change> --strict` and write no application code.
-- When implementing a change, follow its specs and `tasks.md`, and mark a task done only after its checks pass. If a spec proves wrong, report it to Orchestrator instead of diverging.
+- For a specification task, create or update only the named change under `openspec/changes/` from the cited documents, as defined in `docs/implementation-plan.md`. Cite the source document paths in the proposal, and trace each requirement and acceptance criterion to them; report gaps instead of inventing facts. Validate it with `openspec validate <change> --strict` and write no application code.
+- When implementing a change, follow its specs and `tasks.md`, and mark a task done only after its checks pass, only for items named in your handoff. If a spec proves wrong or defective, report it to Orchestrator instead of diverging.
 - On Windows PowerShell, use `npx.cmd --yes @fission-ai/openspec@latest <command>` if `openspec` is not installed.
 
 ## Boundaries
