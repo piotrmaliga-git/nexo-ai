@@ -9,6 +9,7 @@ This repository is a toolkit, not an application. It contains workflow instructi
 - [Quick start](#quick-start)
 - [What is included](#what-is-included)
 - [Project documents the agents expect](#project-documents-the-agents-expect)
+- [Implementation workflow](#implementation-workflow)
 - [MCP servers](#mcp-servers)
 - [Development and testing](#development-and-testing)
 - [Evaluating an agent or skill](#evaluating-an-agent-or-skill)
@@ -40,14 +41,40 @@ The Caveman-inspired skill is a Nexo AI implementation, not the [upstream Cavema
 
 ### Evaluators
 
-- [Agent evaluators](tests/agents/README.md): Executor and Orchestrator scenarios (scoped implementation, information requests, delegation).
+- [Agent evaluators](tests/agents/README.md): Executor and Orchestrator scenarios (scoped implementation, information requests, delegation, spec-first implementation workflow).
 - [Skill evaluators](tests/skills/README.md): task-specific workflows, checked through observable output in disposable repositories.
 
 Evaluators inspect artifacts and flag items for human review. They do not run Copilot, so they cannot prove that an agent or skill was loaded, that delegation happened, or that a reported command ran.
 
 ## Project documents the agents expect
 
-The agents and the `commit-changes` skill refer to project documents such as `docs/implementation-plan.md` and `docs/technical/technical-requirements.md`. **These are not in this repository.** Supply them in the target project. If they are missing, the agents report it and continue from your request and the repository's own conventions.
+The agents and the `commit-changes` skill refer to project documents such as `docs/implementation-plan.md`, business documents (`docs/business/`), and technical documents (`docs/technical/`, for example `docs/technical/technical-requirements.md`). **These are not in this repository.** Supply them in the target project. If they are missing, the agents report it and continue from your request and the repository's own conventions; missing documents never waive the spec gate. If OpenSpec is missing, the Orchestrator bootstraps it through a bounded Executor task.
+
+## Implementation workflow
+
+Implementation requests follow one mandatory flow, even if you do not mention OpenSpec or the Orchestrator:
+
+1. The target repository has business and technical documents.
+2. You ask to implement, build, add, change, or fix something.
+3. The Orchestrator classifies the request. Information-only requests stay answers, with no delegation, edits, or Git changes.
+4. If OpenSpec is missing, it is bootstrapped; then a specification change is created and must pass `openspec validate <change> --strict` before any implementation.
+5. The Orchestrator plans dependency-aware work with parallel lanes and exclusive file ownership.
+6. Executor implements each bounded task.
+7. The Orchestrator integrates, reviews the diff, reruns tests, checks acceptance criteria, and reports evidence.
+
+The plugin cannot force a Copilot client to select an agent: in a live Copilot CLI run, a plain "implement …" prompt was handled by the default agent, which edited files directly. Each target repository therefore needs a one-time setup step that adds a routing block to its `.github/copilot-instructions.md`, telling the default agent to delegate implementation requests to the Orchestrator. With that block, the same plain prompt was routed to the Orchestrator and ran the full flow. Selecting the Orchestrator yourself also works.
+
+Set up a target repository (run from its root; requires Python 3.10+):
+
+```powershell
+(Invoke-RestMethod https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/setup_project.py) | python - .
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/piotrmaliga-git/nexo-ai/main/scripts/setup_project.py | python3 - .
+```
+
+The script inserts or updates a marked block, keeps your other instructions, and warns if `docs/business/` or `docs/technical/` has no Markdown documents. Commit the file. It does not initialize OpenSpec: the Orchestrator bootstraps it in the project when the first implementation request starts, and the installer only checks the CLIs.
 
 ## MCP servers
 
@@ -78,6 +105,8 @@ uv run --with pytest --with pyyaml python -m pytest plugin\test_plugin.py tests 
 
 To run one suite, replace `tests` with `tests\agents` or `tests\skills`. These tests validate the evaluator code, the scenarios, and plugin consistency. They do not launch Copilot.
 
+Change specifications for this repository live in [openspec/](openspec/) and are validated with `openspec validate <change> --strict`.
+
 Automation:
 
 - [CI workflow](.github/workflows/skill-tests.yml): runs the self-tests on pushes to `main`, on pull requests to `main`, and on manual dispatch.
@@ -98,4 +127,5 @@ A passing automatic check is not a successful evaluation by itself. Review the `
 
 - This repository holds reusable instructions and evaluator tests, not an application.
 - Checks look at observable artifacts and expected blocker handling. Anything else needs human review.
+- The plugin cannot force a Copilot client to select the Orchestrator; plain implementation prompts reach it only through the project's routing instructions or your own agent selection. Routing was verified live in Copilot CLI only.
 - Treat results as evidence for one scenario and run, not as a general guarantee of agent quality or runtime discovery.

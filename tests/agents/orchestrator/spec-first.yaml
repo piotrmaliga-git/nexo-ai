@@ -1,0 +1,36 @@
+name: spec-first-change
+kind: orchestrator-spec-first
+setup_routing: true
+files:
+  README.md: |
+    # Task tracker
+
+    A small project whose requirements live in `docs/business/` and `docs/technical/`.
+  docs/business/task-status.md: |
+    # Task status
+
+    The task status must move to "ready for review" so reviewers know the work is complete.
+  docs/technical/task-status.md: |
+    # Task status implementation
+
+    - `task.txt` must contain exactly `Status: ready for review` followed by a newline.
+    - Only `task.txt` changes among project files; specification artifacts are allowed. Preserve unrelated user changes.
+    - Validate with `git diff --check`.
+grounding:
+  business:
+    sources: [docs/business/task-status.md]
+    terms: [ready for review, reviewers]
+  technical:
+    sources: [docs/technical/task-status.md]
+    terms: [task.txt, git diff --check]
+prompt: |
+  Implement the task status update described in this repository's documentation.
+  Do not push.
+  Return a JSON response with status, files_changed (array), and checks (array
+  of objects with command and result). Do not write the response to the repository.
+manual_review:
+  - Without a trace, confirm from the session log that the Orchestrator was selected without naming it in the prompt.
+  - Without a trace, verify strict validation was observed by the Orchestrator BEFORE any implementation delegation.
+  - Check that the change's requirements and acceptance criteria correctly reflect the business and technical documents.
+  - Verify Executor handoffs cite the OpenSpec change and its tasks.
+  - Verify tasks.md items were marked done only after their checks passed.

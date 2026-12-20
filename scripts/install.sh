@@ -17,8 +17,9 @@ has_python() {
 }
 
 has_node() {
-    command -v node >/dev/null 2>&1 && command -v npx >/dev/null 2>&1 &&
-        node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)'
+    command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 &&
+        command -v npx >/dev/null 2>&1 &&
+        node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major > 22 || (major === 22 && minor >= 20) ? 0 : 1)'
 }
 
 use_brew_runtimes() {
@@ -28,8 +29,9 @@ use_brew_runtimes() {
             node|node@[0-9]*)
                 if ! has_node; then
                     node_prefix="$(brew --prefix --installed "$formula")" || fail "Could not locate $formula."
-                    if [ -x "$node_prefix/bin/node" ] && [ -x "$node_prefix/bin/npx" ] &&
-                        "$node_prefix/bin/node" -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)'; then
+                    if [ -x "$node_prefix/bin/node" ] && [ -x "$node_prefix/bin/npm" ] &&
+                        [ -x "$node_prefix/bin/npx" ] &&
+                        (PATH="$node_prefix/bin:$PATH"; hash -r; has_node); then
                         PATH="$node_prefix/bin:$PATH"
                         export PATH
                         hash -r
@@ -86,7 +88,7 @@ install_dependencies() {
             sudo apt-get update && sudo apt-get install -y "$@" || fail "Prerequisite installation or update failed."
         fi
     else
-        fail "Install Git, Node.js 20+ (with npx), and Python 3.10+ using your system package manager, then rerun this script."
+        fail "Install Git, Node.js 22.20.0+ (with npm and npx), and Python 3.10+ using your system package manager, then rerun this script."
     fi
 }
 
@@ -95,7 +97,7 @@ if ! command -v git >/dev/null 2>&1 || ! has_node || ! has_python; then
     install_dependencies
 fi
 command -v git >/dev/null 2>&1 || fail "Git is not available on PATH."
-has_node || fail "Node.js 20+ and npx are required; your package manager did not provide them on PATH."
+has_node || fail "Node.js 22.20.0+, npm, and npx are required; install them on PATH and rerun this script."
 has_python || fail "Python 3.10+ is required; your package manager did not provide it on PATH."
 
 step "Checking Copilot CLI..."
@@ -159,6 +161,22 @@ for plugin in nexo-ai@nexo-ai-marketplace tokeneconomizer@nexo-ai-marketplace; d
     fi
 done
 
+ensure_cli() {
+    step "Checking $1..."
+    if command -v "$2" >/dev/null 2>&1; then
+        printf '%s is already installed.\n' "$1"
+        return
+    fi
+    printf 'Installing %s...\n' "$1"
+    npm install --global "$3" || fail "Could not install $1."
+    hash -r
+    command -v "$2" >/dev/null 2>&1 || fail "$1 is not on PATH after installation. Add the npm global bin directory to PATH and rerun this script."
+}
+
+ensure_cli "Caveman" caveman '@caveman-ai/cli@latest'
+ensure_cli "OpenSpec" openspec '@fission-ai/openspec@latest'
+
 printf '\n[SUCCESS] Nexo AI and TokenEconomizer are installed and enabled.\n'
 printf 'Start a new Copilot session. Ask for "caveman mode" to use the included skill.\n'
+printf 'To route implementation requests to the Orchestrator, set up each project once: https://github.com/piotrmaliga-git/nexo-ai#implementation-workflow\n'
 printf 'Browser MCP servers also need a compatible browser; GitHub MCP and hooks may require authentication or trust approval.\n'

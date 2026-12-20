@@ -25,6 +25,24 @@ node() {
     esac
 }
 npx() { return 0; }
+command() {
+    case "$*" in
+        "-v caveman") [ -f "$MOCK_STATE/caveman" ];;
+        "-v openspec") [ -f "$MOCK_STATE/openspec" ];;
+        *) builtin command "$@";;
+    esac
+}
+npm() {
+    case "$*" in
+        "install --global @caveman-ai/cli@latest") tool=caveman;;
+        "install --global @fission-ai/openspec@latest") tool=openspec;;
+        *) echo "Unexpected npm command: $*" >&2; return 1;;
+    esac
+    [ ! -f "$MOCK_STATE/$tool" ] || return 1
+    [ "$tool:$SCENARIO" != openspec:cli-install-failure ] || return 1
+    [ "$tool:$SCENARIO" != openspec:cli-not-on-path ] || return 0
+    : > "$MOCK_STATE/$tool"
+}
 python3() {
     case "$SCENARIO" in
         mac-*)
@@ -39,8 +57,9 @@ case "$SCENARIO" in
         make_node() {
             mkdir -p "$MOCK_STATE/node/bin"
             printf '#!/bin/sh\nexit %s\n' "$1" > "$MOCK_STATE/node/bin/node"
+            printf '#!/bin/sh\nexit 0\n' > "$MOCK_STATE/node/bin/npm"
             printf '#!/bin/sh\nexit 0\n' > "$MOCK_STATE/node/bin/npx"
-            chmod +x "$MOCK_STATE/node/bin/node" "$MOCK_STATE/node/bin/npx"
+            chmod +x "$MOCK_STATE/node/bin/node" "$MOCK_STATE/node/bin/npm" "$MOCK_STATE/node/bin/npx"
             : > "$MOCK_STATE/node-installed"
             [ "$1" != 0 ] || : > "$MOCK_STATE/node-ready"
         }
@@ -125,10 +144,30 @@ function global:git { $global:LASTEXITCODE = 0 }
 function global:node {
     $global:LASTEXITCODE = 0
     if ($env:SCENARIO -eq "old-node" -and -not (Test-Path "$env:MOCK_STATE\node-updated")) {
-        "v18.0.0"
-    } else { "v22.1.0" }
+        "v22.19.0"
+    } else { "v22.20.0" }
 }
 function global:npx { $global:LASTEXITCODE = 0 }
+function global:Get-Command {
+    if ($args[0] -in @("caveman", "openspec")) {
+        if (Test-Path "$env:MOCK_STATE\$($args[0])") { $args[0] }
+    } else {
+        Microsoft.PowerShell.Core\Get-Command @args
+    }
+}
+function global:npm {
+    $global:LASTEXITCODE = 0
+    $tool = switch ($args -join " ") {
+        "install --global @caveman-ai/cli@latest" { "caveman" }
+        "install --global @fission-ai/openspec@latest" { "openspec" }
+        default { $global:LASTEXITCODE = 1; return }
+    }
+    if ((Test-Path "$env:MOCK_STATE\$tool") -or "$($tool):$env:SCENARIO" -eq "openspec:cli-install-failure") {
+        $global:LASTEXITCODE = 1
+    } elseif ("$($tool):$env:SCENARIO" -ne "openspec:cli-not-on-path") {
+        New-Item -ItemType File -Path "$env:MOCK_STATE\$tool" | Out-Null
+    }
+}
 function global:python {
     $global:LASTEXITCODE = 0
     if ($env:SCENARIO -eq "missing-python" -and -not (Test-Path "$env:MOCK_STATE\python-updated")) {
@@ -253,15 +292,30 @@ class InstallerTests(unittest.TestCase):
     def test_success_and_repeat(self):
         for kind in ("shell", "powershell"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as state:
-                for _ in range(2):
+                for attempt in range(2):
                     result = self.run_installer(kind, "success", state)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn("[SUCCESS]", result.stdout)
+                    for tool in ("Caveman", "OpenSpec"):
+                        message = f"Installing {tool}" if attempt == 0 else f"{tool} is already installed"
+                        self.assertIn(message, result.stdout)
                 self.assertTrue((Path(state) / "nexo-ai").exists())
                 self.assertTrue((Path(state) / "tokeneconomizer").exists())
                 self.assertTrue((Path(state) / "copilot-updated").exists())
                 self.assertTrue((Path(state) / "updated-nexo-ai").exists())
                 self.assertTrue((Path(state) / "updated-tokeneconomizer").exists())
+
+    def test_cli_installation_failure_stops_without_success(self):
+        for kind in ("shell", "powershell"):
+            for scenario, error in (
+                ("cli-install-failure", "Could not install OpenSpec."),
+                ("cli-not-on-path", "OpenSpec is not on PATH after installation."),
+            ):
+                with self.subTest(kind=kind, scenario=scenario), tempfile.TemporaryDirectory() as state:
+                    result = self.run_installer(kind, scenario, state)
+                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(error, result.stderr)
+                    self.assertNotIn("[SUCCESS]", result.stdout)
 
     def test_failures_stop_without_success(self):
         for kind in ("shell", "powershell"):

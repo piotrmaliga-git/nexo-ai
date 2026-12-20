@@ -78,3 +78,12 @@ def test_cli_reports_missing_response_as_failed(tmp_path):
     result = json.loads(output.read_text(encoding="utf-8"))
     assert result["status"] == "failed"
     assert not result["automatic_checks"]["blocked_report"]
+
+
+def test_scoped_change_fixture_commits_validated_change_and_prompt_cites_it(tmp_path):
+    workspace = tmp_path / "workspace"
+    prompt = prepare("executor", "scenario", workspace)
+    change = "openspec/changes/update-task-status"
+    for path in ("proposal.md", "tasks.md", "specs/task-status/spec.md"):
+        assert git(workspace, "ls-files", f"{change}/{path}")
+    assert "update-task-status" in prompt and "--strict" in prompt
