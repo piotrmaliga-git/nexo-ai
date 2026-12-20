@@ -7,7 +7,7 @@
     {
       "name": "nexo-ai",
       "description": "Nexo AI agents, skills, and GitHub, Playwright, and Chrome DevTools MCP configuration.",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "source": "./plugin"
     },
     {

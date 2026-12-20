@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "nexo-ai",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Nexo AI agents, skills, and GitHub, Playwright, and Chrome DevTools MCP configuration.",
   "repository": "https://github.com/piotrmaliga-git/nexo-ai"
 }
