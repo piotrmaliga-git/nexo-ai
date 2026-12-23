@@ -108,7 +108,7 @@ Important to know before relying on the agents and skills:
 
 - They are copied **unchanged** from this repository.
 - Some need `docs/implementation-plan.md`, `docs/technical/`, or other project documents that are **not included**. Supply compatible documents in your project or adapt the instructions.
-- The agent profiles require specific models and may not run if your client or account cannot provide them.
+- Agent profiles do not pin a model; selection follows the Copilot client's settings. When Auto/Fusion is available and selected, the client can choose a model for the task. Availability and routing depend on the client and account.
 - Project or user customizations with the same names can take precedence.
 
 ## Maintain the package

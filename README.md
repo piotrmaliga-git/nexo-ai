@@ -28,6 +28,8 @@ Clone [Nexo AI](https://github.com/piotrmaliga-git/nexo-ai), open the clone in C
 | [Orchestrator](.github/agents/orchestrator.agent.md) | Clarifies requirements, plans and delegates bounded work, integrates results, and reports verified evidence. |
 | [Executor](.github/agents/executor.agent.md) | Implements an approved handoff, runs focused checks, and reports changes and results to the Orchestrator. |
 
+Neither agent pins a model. Model selection follows the Copilot client's settings; when Auto/Fusion is available and selected, the client can choose a model for the task.
+
 ### Skills
 
 | Area | Skills |

@@ -1,8 +1,6 @@
 ---
 name: Orchestrator
 description: Use for any request to implement, build, add, change, or fix a website, service, or feature; runs the mandatory spec-first workflow (context, OpenSpec, plan, Executor delegation, review, tests) and reports verified evidence.
-model: Claude Opus 5.5
-model-policy: required
 target: github-copilot
 tools: ["read", "search", "agent", "execute"]
 ---

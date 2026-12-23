@@ -1,8 +1,6 @@
 ---
 name: Executor
 description: Implement a bounded, approved project task from an Orchestrator handoff; make focused edits, run relevant checks, and report evidence.
-model: Claude Sonnet 5.5
-model-policy: required
 target: github-copilot
 tools: ["read", "search", "edit", "execute"]
 ---
