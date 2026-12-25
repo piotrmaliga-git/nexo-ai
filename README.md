@@ -4,7 +4,7 @@
 
 Nexo AI is a toolkit for AI-assisted software development in GitHub Copilot. It adds reusable agents, skills, MCP servers, and tests for implementation and review workflows.
 
-Visit the [Nexo AI landing page](https://nexo-ai-pjm.vercel.app/) to learn more.
+Visit the [Nexo AI landing page](https://nexo-ai-pjm.vercel.app/) to learn more about this tool, or browse the [landing page repo](https://github.com/piotrmaliga-git/nexo-ai-landing-page) for its source code.
 
 ## Contents
 
