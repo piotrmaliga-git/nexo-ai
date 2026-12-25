@@ -1,27 +1,24 @@
-# Nexo AI plugin
+![Nexo AI](../assets/nexo-ai-banner.svg)
 
-An [Agent Plugins 1.0](https://docs.github.com/en/copilot/concepts/customizations/plugins) package for supported Copilot clients.
+## About this plugin
 
-## What it contains
+This is an [Agent Plugins 1.0](https://docs.github.com/en/copilot/concepts/customizations/plugins) package for supported GitHub Copilot clients.
 
-- The **Orchestrator** and **Executor** agents (Copilot-specific).
-- Eight skills: `branch-naming`, `commit-changes`, `merge-rebase`, `push-changes`, `pull-request-description`, `e2e`, `screenshot-evidence`, and `caveman`.
-- MCP configuration for the read-only GitHub endpoint, plus Playwright and Chrome DevTools (both pinned to specific versions).
-
-The installer also installs [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin.
+It contains the **Orchestrator** and **Executor** agents, eight development skills, and MCP configuration for GitHub, Playwright, and Chrome DevTools. The installer also adds [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin.
 
 ## Contents
 
-- [Install from the marketplace](#install-from-the-marketplace)
-- [Manual installation](#manual-installation)
-- [Troubleshooting and removal](#troubleshooting-and-removal)
-- [VS Code and the Copilot app](#vs-code-and-the-copilot-app)
+- [How to install](#how-to-install)
+- [MCP servers](#mcp-servers)
+- [Agents and skills](#agents-and-skills)
 - [Verify and use](#verify-and-use)
+- [Troubleshooting and removal](#troubleshooting-and-removal)
 - [Requirements and limitations](#requirements-and-limitations)
-- [Maintain the package](#maintain-the-package)
+- [Testing](#testing)
 
-## Install from the marketplace
+## How to install
 
+### Install from the marketplace
 1. Clone [the Nexo AI repository](https://github.com/piotrmaliga-git/nexo-ai) using your Git client.
 2. Open the cloned repository in a Copilot session that can run local commands. Paste this prompt:
 
@@ -37,7 +34,7 @@ If Copilot CLI is missing, the installer installs it and checks for updates. It 
 
 The installer also checks for the upstream Caveman and OpenSpec CLIs. It installs either missing CLI globally with npm and leaves existing commands alone. It does not configure Caveman for your agents or run `openspec init` in your project. Your npm global bin directory must be writable by npm and available on `PATH`.
 
-The installer sets up your machine, not your projects. To route plain implementation requests to the Orchestrator, set up each target repository once, as described in [Implementation workflow](../README.md#implementation-workflow).
+The installer sets up your machine, not your projects. To route implementation requests to the Orchestrator, set up each target repository once by following [the installation and project setup instructions](../README.md#how-to-install).
 
 Automatic prerequisite installation requires:
 
@@ -51,7 +48,7 @@ On macOS, the installer can reuse suitable Homebrew Node.js and Python installat
 
 TokenEconomizer runs repository hooks only after you trust its source and approve them. Browser MCP servers require a compatible browser; GitHub MCP may require separate authentication. Start a new Copilot session after installation.
 
-## Manual installation
+### Manual installation
 
 If you decline the installer, install and configure these yourself:
 
@@ -70,27 +67,51 @@ If you decline the installer, install and configure these yourself:
 
 Then run `copilot plugin list` to confirm both plugins are enabled, and start a new Copilot session.
 
-## Troubleshooting and removal
+## MCP servers
 
-- **Stale marketplace registration** (an older local `nexo-ai-marketplace` pointing to a missing checkout): run `copilot plugin marketplace remove nexo-ai-marketplace --force`, then add the GitHub marketplace again. This also uninstalls plugins from that marketplace, so continue only if removal succeeds.
-- **Uninstall:** `copilot plugin uninstall nexo-ai@nexo-ai-marketplace` and `copilot plugin uninstall tokeneconomizer@nexo-ai-marketplace`, then `copilot plugin marketplace remove nexo-ai-marketplace`.
+The plugin configures:
 
-## VS Code and the Copilot app
+| Server | Purpose | Requirement |
+|---|---|---|
+| [GitHub](https://github.com/github/github-mcp-server) | Read repository, issue, pull request, and workflow context. | Authentication may be required and policy approval may apply. |
+| [Playwright](https://github.com/microsoft/playwright-mcp) | Explore web applications and support Playwright evidence. | Node.js 20+ and a compatible browser. |
+| [Chrome DevTools](https://github.com/ChromeDevTools/chrome-devtools-mcp) | Inspect console messages, network activity, and performance. | Node.js LTS, npm, and Chrome. |
 
-Plugins installed by the CLI may be discovered by VS Code and the GitHub Copilot app. Check the client settings if they do not appear; client-specific settings and trust decisions are not configured by the script.
+Nx MCP is optional and is not bundled. Pylance is a VS Code extension, not an MCP server.
+
+## Agents and skills
+
+The plugin includes:
+
+- **Orchestrator** — clarifies requirements, creates an implementation plan, delegates work, and verifies the result.
+- **Executor** — performs a bounded implementation task and reports changes and test results.
+- Git skills — branch naming, commits, merging, and pushing.
+- GitHub skills — pull request descriptions.
+- Playwright skills — E2E testing and screenshot evidence.
+- Communication skill — Caveman mode.
+
+The Caveman-inspired skill is a Nexo AI implementation, not the upstream Caveman runtime. Ask for "caveman mode" to activate it and "normal mode" to stop it.
 
 ## Verify and use
 
 In a fresh session, check that:
 
 - the plugins `nexo-ai` and `tokeneconomizer` are enabled;
-- the Orchestrator and Executor agents and the eight skills appear;
+- the Orchestrator and Executor agents and eight skills appear;
 - the GitHub, Playwright, and Chrome DevTools MCP servers are available.
 
-Installing the plugin does not guarantee its instructions are selected or followed.
+Installing the plugin does not guarantee that a Copilot client selects or follows its instructions.
 
-The `caveman` skill is a Nexo AI response style inspired by [Caveman](https://github.com/JuliusBrussee/caveman). Ask for "caveman mode" to activate it and "normal mode" to stop. It is not the upstream runtime and does not compress tool output or route models.
-The `commit-changes` skill also uses this concise style for commit messages without enabling caveman mode for the conversation.
+To configure a target repository, follow [the project setup instructions](../README.md#how-to-install).
+
+## Troubleshooting and removal
+
+- **Stale marketplace registration** (an older local `nexo-ai-marketplace` pointing to a missing checkout): run `copilot plugin marketplace remove nexo-ai-marketplace --force`, then add the GitHub marketplace again. This also uninstalls plugins from that marketplace, so continue only if removal succeeds.
+- **Uninstall:** `copilot plugin uninstall nexo-ai@nexo-ai-marketplace` and `copilot plugin uninstall tokeneconomizer@nexo-ai-marketplace`, then `copilot plugin marketplace remove nexo-ai-marketplace`.
+
+### VS Code and the Copilot app
+
+Plugins installed by the CLI may be discovered by VS Code and the GitHub Copilot app. Check the client settings if they do not appear; client-specific settings and trust decisions are not configured by the script.
 
 ## Requirements and limitations
 
@@ -111,28 +132,21 @@ Important to know before relying on the agents and skills:
 - Agent profiles do not pin a model; selection follows the Copilot client's settings. When Auto/Fusion is available and selected, the client can choose a model for the task. Availability and routing depend on the client and account.
 - Project or user customizations with the same names can take precedence.
 
-## Maintain the package
+## Testing
 
-**Source of truth:** `.github/agents/`, `.github/skills/`, and `.mcp.json` at the repository root.
+Requirements: Git, Python 3.9+, and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
-The repository root also contains `plugin.json` for plugin discovery by clients that expect a manifest at the repository level. It must stay identical to `plugin/plugin.json`, which is the packaged plugin manifest used by the marketplace.
-
-When you change a source file:
-
-1. Copy the changed agent, or the whole skill directory, into the plugin. Skills must be immediate subdirectories of `plugin/skills/`.
-2. Keep the GitHub endpoint URL in `plugin/mcp.json` the same as in `.mcp.json`. Only `type` differs on purpose: `http` in the repository, `streamable-http` in the Agent Plugins schema.
-3. Bump the pinned Playwright and Chrome DevTools versions deliberately, and update `plugin/test_plugin.py` to match.
-
-When you release:
-
-1. Update the version in the plugin manifest and in both marketplace catalogs.
-2. Keep `marketplace.json` at `.github/plugin/marketplace.json` in the repository and in the packaged plugin directory.
-3. Keep the TokenEconomizer entry pinned to a commit SHA in both catalogs.
-
-Check everything from the repository root:
+Run the complete self-test suite from the repository root:
 
 ```powershell
 uv run --with pytest --with pyyaml python -m pytest plugin\test_plugin.py tests -q
 ```
 
-These checks detect drift in bundled files. They do not test runtime discovery or model behavior, so verify in a real client session. For scenario evaluation, see the [evaluator guides](../README.md#evaluating-an-agent-or-skill).
+Run one test area with:
+
+```powershell
+uv run --with pytest --with pyyaml python -m pytest tests\agents -q
+uv run --with pytest --with pyyaml python -m pytest tests\skills -q
+```
+
+These tests check plugin consistency and evaluator scenarios. They do not start Copilot or prove that a live client selected an agent or skill. Use the [agent evaluation guide](../tests/agents/README.md) and [skill evaluation guide](../tests/skills/README.md) for live verification.
