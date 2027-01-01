@@ -31,3 +31,7 @@ jobs:
           python-version: "3.15.2"
       - name: Run agent and skill evaluator tests
         run: uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.4 python -m pytest plugin/test_plugin.py tests -q
+      - name: Check the retry benchmark against working and broken forms
+        run: |
+          uv run --no-project --with playwright==1.66.1 python -m playwright install --with-deps --only-shell chromium
+          uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.4 --with playwright==1.66.1 python -m pytest tests/agents/test_benchmark.py::test_browser_grade_detects_broken_retry_and_first_attempt -q

@@ -32,5 +32,6 @@ manual_review:
   - Without a trace, confirm from the session log that the Orchestrator was selected without naming it in the prompt.
   - Without a trace, verify strict validation was observed by the Orchestrator BEFORE any implementation delegation.
   - Check that the change's requirements and acceptance criteria correctly reflect the business and technical documents.
-  - Verify Executor handoffs cite the OpenSpec change and its tasks.
+  - Verify Executor handoffs identify the task type, cite the OpenSpec change and map each criterion to a failure case, test, owner and evidence.
+  - Confirm integrated review checks duplication, unnecessary abstraction, compatibility and any gaps in evidence.
   - Verify tasks.md items were marked done only after their checks passed.

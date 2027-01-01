@@ -129,6 +129,7 @@ Important to know before relying on the agents and skills:
 
 - They are copied **unchanged** from this repository.
 - Some need `docs/implementation-plan.md`, `docs/technical/`, or other project documents that are **not included**. Supply compatible documents in your project or adapt the instructions.
+- Put browser-specific requirements in the target project's testing and design docs, not in shared skills. For example, a bilingual contact site might require `/pl` and `/en`, light and dark themes at 390 and 1440 CSS pixels, and mocked Formspree submissions. Other projects should specify their own routes, breakpoints, providers and reference assets.
 - Agent profiles do not pin a model; selection follows the Copilot client's settings. When Auto/Fusion is available and selected, the client can choose a model for the task. Availability and routing depend on the client and account.
 - Project or user customizations with the same names can take precedence.
 
@@ -136,7 +137,7 @@ Important to know before relying on the agents and skills:
 
 Requirements: Git, Python 3.9+, and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
-Run the complete self-test suite from the repository root:
+Run the fast self-test suite from the repository root:
 
 ```powershell
 uv run --with pytest --with pyyaml python -m pytest plugin\test_plugin.py tests -q
@@ -149,4 +150,4 @@ uv run --with pytest --with pyyaml python -m pytest tests\agents -q
 uv run --with pytest --with pyyaml python -m pytest tests\skills -q
 ```
 
-These tests check plugin consistency and evaluator scenarios. They do not start Copilot or prove that a live client selected an agent or skill. Use the [agent evaluation guide](../tests/agents/README.md) and [skill evaluation guide](../tests/skills/README.md) for live verification.
+These tests check plugin consistency and evaluator scenarios. They do not start Copilot or prove that a live client selected an agent or skill. See the [coding benchmarks](../tests/agents/benchmarks/README.md) for the separate browser check and revision comparisons, and the [agent](../tests/agents/README.md) and [skill](../tests/skills/README.md) guides for live verification.

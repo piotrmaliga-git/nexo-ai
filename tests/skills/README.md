@@ -39,4 +39,4 @@ uv run --with pyyaml python tests\skills\scenario_runner.py evaluate branch-nami
 
 Use the same scenario name for both commands. A failed automatic check returns exit code 1. `needs_review` means automatic checks passed but manual checks remain; it is not an agent pass. Review the agent trace and evidence before drawing a conclusion. The output JSON is generated for each run, not checked in. Use new destinations and output paths when repeating a scenario.
 
-Each fixture copies one skill into a flat discovery layout. These evaluations do **not** show whether Copilot discovers the original nested `.github/skills` layout. The application is not scaffolded yet, so the two Playwright scenarios check that this limitation is reported; they do not test an application.
+Each fixture copies one skill into a flat discovery layout. These evaluations do **not** show whether Copilot discovers the original nested `.github/skills` layout. The two Playwright scenarios intentionally omit an application. The separate [retry benchmark](../agents/benchmarks/README.md) exercises a working form in Chromium; it does not prove skill selection.
