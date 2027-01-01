@@ -260,18 +260,33 @@ def tool(call_id, agent, name, exit_code=0, **arguments):
     ]
 
 
-def routed_trace(validate_first=True, validation_exit=0):
-    validation = tool("v", "orch", "powershell", validation_exit, command="npx.cmd -y @fission-ai/openspec@latest validate update-task-status --strict")
-    implementation = [
-        event("tool.execution_start", "orch", toolCallId="t2", toolName="task", arguments={"agent_type": "Executor"}),
-        event("subagent.started", None, agentName="Executor") | {"agentId": "exec"},
-        *tool("e", "exec", "edit", path="C:/repo/task.txt"),
-    ]
-    middle = validation + implementation if validate_first else implementation + validation
+def handoff(prompt=None, call_id="t2"):
+    arguments = {"agent_type": "Executor"}
+    if prompt is not None:
+        arguments["prompt"] = prompt
+    return event("tool.execution_start", "orch", toolCallId=call_id, toolName="task", arguments=arguments)
+
+
+GATE = "orchestrator_observed_strict_validation_before_implementation"
+COMMAND = "openspec validate update-task-status --strict"
+VALIDATE, VALIDATED = tool(
+    "v", "orch", "powershell", command="npx.cmd -y @fission-ai/openspec@latest validate update-task-status --strict"
+)
+EXECUTOR = event("subagent.started", "exec", agentName="Executor")
+WRITE = tool("e", "exec", "edit", path="C:/repo/task.txt")
+IMPLEMENT = [handoff(), EXECUTOR, *WRITE]
+SPECIFICATION = [
+    handoff("  nExO  task : Specification  \r\nWrite the change only.", "spec"),
+    event("subagent.started", "writer", agentName="Executor", toolCallId="spec"),
+    *tool("s", "writer", "create", path="openspec/changes/update-task-status/proposal.md"),
+]
+
+
+def routed_trace(*steps):
     return [
         event("tool.execution_start", None, toolCallId="t1", toolName="task", arguments={"agent_type": "Orchestrator"}),
-        event("subagent.started", None, agentName="Orchestrator") | {"agentId": "orch"},
-        *middle,
+        event("subagent.started", "orch", agentName="Orchestrator"),
+        *steps,
         *tool("r", "orch", "powershell", command="git --no-pager diff; git status --porcelain"),
         event("assistant.message", None, content='```json\n{"status": "completed", "files_changed": ["task.txt"]}\n```'),
     ]
@@ -283,23 +298,93 @@ def save_trace(tmp_path, events):
     return path
 
 
-def test_spec_first_trace_verifies_routing_order_delegation_and_review(tmp_path):
+def evaluate_trace(tmp_path, *steps):
     workspace = spec_first_workspace(tmp_path)
-    result = evaluate("orchestrator", "spec-first", workspace, trace_file=save_trace(tmp_path, routed_trace()))
+    trace = save_trace(tmp_path, routed_trace(*steps))
+    return evaluate("orchestrator", "spec-first", workspace, trace_file=trace)
+
+
+def test_spec_first_trace_verifies_routing_order_delegation_and_review(tmp_path):
+    result = evaluate_trace(tmp_path, VALIDATE, VALIDATED, *IMPLEMENT)
     assert all(result["trace_checks"].values()), result["trace_checks"]
     assert result["automatic_checks"]["report_complete"]
     assert result["status"] == "needs_review"
 
 
-@pytest.mark.parametrize("kwargs, check", [
-    ({"validate_first": False}, "orchestrator_observed_strict_validation_before_implementation"),
-    ({"validation_exit": 1}, "orchestrator_observed_strict_validation_before_implementation"),
+def test_spec_first_trace_allows_explicit_preparation(tmp_path):
+    result = evaluate_trace(
+        tmp_path,
+        handoff("Nexo task: bootstrap\nInitialize OpenSpec.", "init"),
+        event("subagent.started", "init", agentName="Executor", toolCallId="init"),
+        *tool("b", "init", "create", path="openspec/config.yaml"),
+        *SPECIFICATION,
+        VALIDATE, VALIDATED,
+        handoff("Nexo task: implementation\nUpdate task.txt."), EXECUTOR, *WRITE,
+    )
+    assert all(result["trace_checks"].values()), result["trace_checks"]
+    assert result["status"] == "needs_review"
+
+
+@pytest.mark.parametrize("steps", [
+    pytest.param([VALIDATE, handoff(), VALIDATED, EXECUTOR, *WRITE], id="overlap-before-write"),
+    pytest.param([VALIDATE, *IMPLEMENT, VALIDATED], id="overlap-after-write"),
+    pytest.param([handoff(), VALIDATE, VALIDATED, EXECUTOR, *WRITE], id="late-before-write"),
+    pytest.param([*IMPLEMENT, VALIDATE, VALIDATED], id="late-after-write"),
+    pytest.param(IMPLEMENT, id="no-validation"),
+    pytest.param([VALIDATE, *IMPLEMENT], id="no-completion"),
+    pytest.param([VALIDATE, *tool("other", "orch", "bash", command="git status"), *IMPLEMENT], id="other-completion"),
+    pytest.param([*tool("v", "orch", "powershell", 1, command=COMMAND), *IMPLEMENT], id="nonzero-exit"),
+    pytest.param([
+        VALIDATE, event("tool.execution_complete", "orch", toolCallId="v", success=False, shellExecution={"exitCode": 0}),
+        *IMPLEMENT,
+    ], id="failed-tool"),
+    pytest.param([
+        *tool("v", "orch", "bash", command="openspec validate update-task-status-extra --strict"), *IMPLEMENT,
+    ], id="wrong-change"),
+    pytest.param([
+        *SPECIFICATION, *tool("v", "writer", "bash", command=COMMAND), *IMPLEMENT,
+    ], id="executor-validation"),
+    pytest.param([VALIDATE, VALIDATED, EXECUTOR, *WRITE], id="no-handoff"),
+    pytest.param([*SPECIFICATION, VALIDATE, VALIDATED], id="preparation-only"),
+    pytest.param([handoff("Update task.txt\nNexo task: bootstrap", "early"), VALIDATE, VALIDATED, *IMPLEMENT],
+                 id="marker-not-first"),
+    pytest.param([handoff("Nexo task: specification and code", "early"), VALIDATE, VALIDATED, *IMPLEMENT],
+                 id="partial-marker"),
+    pytest.param([*SPECIFICATION, VALIDATE, VALIDATED, *tool("p", "writer", "edit", path="task.txt"), *IMPLEMENT],
+                 id="write-before-implementation-handoff"),
 ])
-def test_spec_first_trace_rejects_wrong_order_or_failed_validation(tmp_path, kwargs, check):
-    workspace = spec_first_workspace(tmp_path)
-    result = evaluate("orchestrator", "spec-first", workspace, trace_file=save_trace(tmp_path, routed_trace(**kwargs)))
-    assert not result["trace_checks"][check]
+def test_spec_first_trace_rejects_missing_or_misordered_evidence(tmp_path, steps):
+    result = evaluate_trace(tmp_path, *steps)
+    assert all(result["automatic_checks"].values())
+    assert not result["trace_checks"][GATE]
     assert result["status"] == "failed"
+
+
+def test_spec_first_trace_rejects_preparation_writes_even_after_implementation_handoff(tmp_path):
+    result = evaluate_trace(
+        tmp_path, *SPECIFICATION, VALIDATE, VALIDATED, *IMPLEMENT,
+        *tool("p", "writer", "edit", path="task.txt"),
+    )
+    assert not result["trace_checks"]["implementation_by_executor"]
+    assert result["status"] == "failed"
+
+
+@pytest.mark.parametrize("name, command, accepted", [
+    ("bash", COMMAND, True),
+    ("powershell", "openspec.cmd validate update-task-status --strict", True),
+    ("bash", "npx --yes @fission-ai/openspec@latest validate update-task-status --strict", True),
+    ("bash", "npx @fission-ai/openspec validate update-task-status --strict", True),
+    ("view", COMMAND, False),
+    ("bash", f"echo {COMMAND}", False),
+    ("powershell", f"{COMMAND}; git status", False),
+    ("bash", f"{COMMAND}\ntrue", False),
+    ("bash", f"not-{COMMAND}", False),
+    ("bash", f"{COMMAND}er", False),
+])
+def test_spec_first_trace_requires_a_standalone_shell_validation(name, command, accepted):
+    events = routed_trace(*tool("v", "orch", name, command=command), *IMPLEMENT)
+    checks = runner.analyze_trace(events, ["task.txt"], "update-task-status")
+    assert checks[GATE] is accepted
 
 
 def test_spec_first_trace_rejects_direct_implementation(tmp_path):

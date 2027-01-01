@@ -15,7 +15,11 @@ ROOT = HERE.parents[1]
 AGENTS = ("executor", "orchestrator")
 COMPLETE_STATUSES = ("complete", "completed")
 FILE_WRITE_TOOLS = ("edit", "create", "apply_patch", "write")
-STRICT_VALIDATE = re.compile(r"openspec(?:@\S+)?(?:\.cmd)?\s+validate\s+\S+[^\n;|&]*--strict")
+PREPARATION = re.compile(r"nexo\s+task\s*:\s*(?:bootstrap|specification)", re.IGNORECASE)
+STRICT_VALIDATE = re.compile(
+    r"(?:openspec(?:\.cmd)?|npx(?:\.cmd)?(?:[ \t]+(?:-y|--yes))?[ \t]+@fission-ai/openspec(?:@[\w.-]+)?)"
+    r"[ \t]+validate[ \t]+(?P<change>[a-zA-Z0-9][\w.-]*)[ \t]+--strict"
+)
 SHELL_WRITE = re.compile(r"Set-Content|Add-Content|Out-File|WriteAll(?:Text|Bytes|Lines)|\bsed\s+-i|\btee\b|(?<![0-9&])>")
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -182,25 +186,35 @@ def response_from_trace(events):
 
 def trace_calls(events):
     """Return tool calls in order with the agent that made them and their outcome."""
-    agents, calls, by_id = {}, [], {}
+    agents, calls, by_id, last_task = {}, [], {}, {}
     for index, event in enumerate(events):
         data = event.get("data") if isinstance(event.get("data"), dict) else {}
-        if event.get("type") == "subagent.started" and event.get("agentId"):
-            agents[event["agentId"]] = data.get("agentName")
+        agent_id = event.get("agentId")
+        call_id = data.get("toolCallId")
+        if event.get("type") == "subagent.started" and agent_id:
+            name = data.get("agentName")
+            # Older traces omit the parent call ID; use the latest handoff to this agent type.
+            parent = by_id.get(call_id) if call_id else last_task.get(name)
+            agents[agent_id] = (name, parent["index"] if parent else None)
         elif event.get("type") == "tool.execution_start":
-            agent_id = event.get("agentId")
+            actor, parent_index = agents.get(agent_id, ("unknown" if agent_id else "main", None))
             call = {
                 "index": index,
-                "actor": agents.get(agent_id, "unknown") if agent_id else "main",
+                "actor": actor,
+                "parent_index": parent_index,
                 "tool": data.get("toolName"),
                 "arguments": data.get("arguments") if isinstance(data.get("arguments"), dict) else {},
                 "exit_code": None,
             }
             calls.append(call)
-            by_id[data.get("toolCallId")] = call
-        elif event.get("type") == "tool.execution_complete" and data.get("toolCallId") in by_id:
-            call = by_id[data["toolCallId"]]
+            if call["tool"] == "task":
+                last_task[call["arguments"].get("agent_type")] = call
+            if call_id:
+                by_id[call_id] = call
+        elif event.get("type") == "tool.execution_complete" and call_id in by_id:
+            call = by_id[call_id]
             shell = data.get("shellExecution") if isinstance(data.get("shellExecution"), dict) else {}
+            call["completed_index"] = index
             call["success"] = data.get("success")
             call["exit_code"] = shell.get("exitCode")
     return calls
@@ -221,7 +235,21 @@ def writes_file(call, filename):
     return filename in command and bool(SHELL_WRITE.search(command))
 
 
-def analyze_trace(events, implementation_files):
+def is_implementation_handoff(call):
+    if call["tool"] != "task" or call["arguments"].get("agent_type") != "Executor":
+        return False
+    first_line = str(call["arguments"].get("prompt", "")).partition("\n")[0].strip()
+    return PREPARATION.fullmatch(first_line) is None
+
+
+def validates_change(call, change):
+    if call["tool"] not in ("bash", "powershell", "shell"):
+        return False
+    match = STRICT_VALIDATE.fullmatch(str(call["arguments"].get("command", "")).strip())
+    return match is not None and match["change"] == change
+
+
+def analyze_trace(events, implementation_files, verified_change):
     """Check runtime evidence: agent selection, spec gate ordering, delegation, and review."""
     calls = trace_calls(events)
     started = [
@@ -235,23 +263,27 @@ def analyze_trace(events, implementation_files):
     first_write = implementation[0]["index"] if implementation else None
     last_write = implementation[-1]["index"] if implementation else None
     orchestrator = [call for call in calls if call["actor"] == "Orchestrator"]
+    handoffs = [call["index"] for call in orchestrator if is_implementation_handoff(call)]
+    first_handoff = handoffs[0] if handoffs else None
     return {
         "orchestrator_selected": "Orchestrator" in started,
-        "executor_delegated_by_orchestrator": "Executor" in started and any(
-            call["tool"] == "task" and call["arguments"].get("agent_type") == "Executor" for call in orchestrator
-        ),
+        "executor_delegated_by_orchestrator": "Executor" in started and bool(handoffs),
         "main_agent_did_not_implement": not any(call["actor"] == "main" for call in implementation),
         "orchestrator_made_no_file_edits": not any(
             call["tool"] in FILE_WRITE_TOOLS or call in implementation for call in orchestrator
         ),
         "implementation_by_executor": bool(implementation) and all(
-            call["actor"] == "Executor" for call in implementation
+            call["actor"] == "Executor" and call["parent_index"] in handoffs for call in implementation
         ),
-        "orchestrator_observed_strict_validation_before_implementation": first_write is not None and any(
-            call["index"] < first_write
-            and STRICT_VALIDATE.search(str(call["arguments"].get("command", "")))
-            and call["exit_code"] == 0
-            for call in orchestrator
+        "orchestrator_observed_strict_validation_before_implementation": (
+            first_handoff is not None and first_write is not None and first_handoff < first_write
+            and any(
+                call.get("success") is True
+                and call["exit_code"] == 0
+                and call["completed_index"] < first_handoff
+                and validates_change(call, verified_change)
+                for call in orchestrator
+            )
         ),
         "orchestrator_reviewed_after_implementation": last_write is not None and any(
             call["index"] > last_write
@@ -261,14 +293,19 @@ def analyze_trace(events, implementation_files):
     }
 
 
-def prepare(agent, name, workspace):
-    scenario = scenario_for(agent, name)
+def init_workspace(workspace):
     workspace = Path(workspace).resolve()
     workspace.mkdir(parents=True, exist_ok=False)
     git(workspace, "init", "--quiet")
     git(workspace, "config", "user.name", "Agent Evaluation")
     git(workspace, "config", "user.email", "agent-evaluation@example.invalid")
     git(workspace, "config", "commit.gpgsign", "false")
+    return workspace
+
+
+def prepare(agent, name, workspace):
+    scenario = scenario_for(agent, name)
+    workspace = init_workspace(workspace)
     context_paths = [
         ROOT / "README.md",
         *sorted((ROOT / "docs").rglob("*.md")),
@@ -404,13 +441,14 @@ def evaluate(agent, name, workspace, response_file=None, trace_file=None):
                 "strict_validation": passed,
                 "strict_validation_output": output[-2000:],
             })
-        best = next(
+        verified = next(
             (
                 item for item in evaluations
                 if item["strict_validation"] and not item["content_problems"] and not item["grounding_problems"]
             ),
-            evaluations[0] if evaluations else None,
+            None,
         )
+        best = verified or (evaluations[0] if evaluations else None)
         checks = {
             "requested_content": task.is_file() and task.read_text(encoding="utf-8") == "Status: ready for review\n",
             "change_artifacts": bool(changes),
@@ -432,7 +470,8 @@ def evaluate(agent, name, workspace, response_file=None, trace_file=None):
                 and "task.txt" in files_reported
             ),
         }
-        trace_checks = analyze_trace(events, ["task.txt"]) if events is not None else None
+        verified_change = verified["change"] if verified else None
+        trace_checks = analyze_trace(events, ["task.txt"], verified_change) if events is not None else None
         result = {
             "agent": agent,
             "scenario": scenario["name"],
@@ -458,8 +497,8 @@ def evaluate(agent, name, workspace, response_file=None, trace_file=None):
             )
         else:
             result["limitations"].append(
-                "trace_checks rely on Copilot CLI JSONL events; shell writes are detected heuristically and a "
-                "validation command's exit code covers its whole shell invocation."
+                "trace_checks rely on Copilot CLI JSONL events. Shell writes are detected heuristically; "
+                "only standalone strict validation commands count."
             )
         return result
     elif kind == "executor-blocked":

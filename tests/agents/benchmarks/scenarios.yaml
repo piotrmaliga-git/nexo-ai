@@ -1,0 +1,31 @@
+pricing:
+  file: pricing.py
+  business: |
+    Standard shipping is free starting at $50, including exactly $50.
+    Below that it costs $5. Express always costs $12 instead.
+  technical: |
+    Keep the implementation self-contained in pricing.py. Fix the boundary in the integer-cent CLI:
+    `python pricing.py 5000` prints the standard fee and `python pricing.py 5000 express`
+    prints the express fee. Add regression tests with `python -m unittest`.
+notes:
+  file: notes.py
+  business: |
+    Notes currently disappear when the service restarts. Preserve all notes
+    in insertion order across restarts. A new store starts empty.
+  technical: |
+    Keep the standard-library HTTP service self-contained in notes.py. Run `python notes.py 0`
+    to listen on an ephemeral loopback port, printed on the first line.
+    Persist in the working directory before acknowledging each write. POST /notes with JSON {"text":"one"}
+    returns 201 and the created object. GET /notes returns 200 and a JSON
+    array of objects. Add tests with `python -m unittest`.
+retry:
+  file: index.html
+  business: |
+    After a failed submission keep the draft and let the user retry with
+    the same button. Send one request per click. Clear only on success.
+  technical: |
+    Keep the form self-contained in index.html. Serve locally with
+    `python -m http.server 8000 --bind 127.0.0.1`. Mock POST /messages
+    in Playwright; do not contact a real service. Send JSON {"message":"..."}.
+    Keep the Message field, Send button and status text (Try again on HTTP
+    503, Sent on HTTP 201). Verify retry and first-attempt success.

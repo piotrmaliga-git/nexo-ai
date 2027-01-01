@@ -54,9 +54,9 @@ For implementation requests, the agents follow a spec-first workflow:
 
 1. Read the project request and available business and technical documents.
 2. Create or update an OpenSpec change and validate it.
-3. Split the implementation into bounded, dependency-aware tasks.
+3. Split the implementation into bounded, dependency-aware tasks. Map each acceptance criterion to an expected behavior, failure case, test, owner and pending evidence.
 4. Use the Executor to implement the tasks.
-5. Review the integration and rerun relevant tests.
+5. Review the integrated diff for compatibility, duplication and unnecessary complexity. Rerun the relevant checks and reconcile each criterion with observed evidence, including before/after regression results for fixes.
 
 See the [Orchestrator](.github/agents/orchestrator.agent.md) and [Executor](.github/agents/executor.agent.md) agent definitions for the complete workflow.
 
@@ -73,7 +73,7 @@ Nexo AI provides skills for common development tasks:
 
 Requirements: Git, Python 3.9+, and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 
-Run the complete self-test suite from the repository root:
+Run the fast self-test suite from the repository root:
 
 ```powershell
 uv run --with pytest --with pyyaml python -m pytest plugin\test_plugin.py tests -q
@@ -86,8 +86,9 @@ uv run --with pytest --with pyyaml python -m pytest tests\agents -q
 uv run --with pytest --with pyyaml python -m pytest tests\skills -q
 ```
 
-These tests check plugin consistency and evaluator scenarios. They do not start Copilot or prove that a live client selected an agent or skill. Use the evaluator guides for live verification:
+These tests check plugin consistency and evaluator scenarios. The browser benchmark needs Playwright and Chromium and runs separately in CI. Self-tests do not start Copilot or prove that a live client selected an agent or skill.
 
+- [Coding benchmarks](tests/agents/benchmarks/README.md) — compare instructions on a pricing fix, a persistent API and a browser retry flow using checks outside the agent workspace.
 - [Agent evaluation guide](tests/agents/README.md)
 - [Skill evaluation guide](tests/skills/README.md)
 

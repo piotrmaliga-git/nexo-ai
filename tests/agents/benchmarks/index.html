@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Send a message</title>
+<form>
+  <label>Message <input name="message" required></label>
+  <button>Send</button>
+  <p role="status"></p>
+</form>
+<script>
+  const form = document.querySelector('form');
+  const status = document.querySelector('[role=status]');
+  const button = form.querySelector('button');
+  form.onsubmit = async event => {
+    event.preventDefault();
+    button.disabled = true;
+    const response = await fetch('/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: form.elements.message.value })
+    });
+    form.reset();
+    status.textContent = response.ok ? 'Sent' : 'Try again';
+    button.disabled = false;
+  };
+</script>
+</html>

@@ -1,11 +1,13 @@
 # Agent evaluation scenarios
 
-These scenarios check observable results from the `Executor` and `Orchestrator` agents in disposable Git repositories. The evaluator does not launch agents or verify that an agent ran, that delegation happened, or that a validation command ran. When automatic checks pass, it returns `needs_review`. Inspect the execution trace before treating the scenario as successful.
+These scenarios check observable results from the `Executor` and `Orchestrator` agents in disposable Git repositories. The evaluator does not launch agents. A workspace and response alone cannot establish which agent ran or when it delegated work. When all supplied checks pass, the result is `needs_review`, not a pass. Inspect the execution trace before treating the scenario as successful.
 
 | Agent | Scenarios |
 |---|---|
 | [Executor](executor/) | Scoped change; missing handoff |
 | [Orchestrator](orchestrator/) | Delegated change; information-only question; independent lanes and integration; spec-first implementation |
+
+Use the [coding benchmarks](benchmarks/README.md) to check actual submitted programs and compare instruction revisions. These are separate from the workflow and trace scenarios below.
 
 Requirements: Git, Python 3.9+, and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run evaluator self-tests from the repository root:
 
@@ -44,7 +46,15 @@ uv run --with pyyaml python tests\agents\agent_scenario_runner.py evaluate orche
 The result separates evidence by source:
 
 - `automatic_checks`: observed on the workspace. The evaluator runs `openspec validate <change> --strict` itself and rejects placeholder changes, unfinished tasks, and changes that do not cite both source documents or state their required facts.
-- `trace_checks`: observed in the runtime trace. They check that the Orchestrator was selected, observed a passing strict validation before the first implementation write, delegated to Executor, made no edits itself, and reviewed the result afterwards, and that the default agent did not implement directly. Shell writes are detected heuristically.
+- `trace_checks`: observed in the runtime trace. They check Orchestrator selection, validation and delegation order, implementation writes by Executor only, no Orchestrator edits or direct implementation by the default agent, and Orchestrator review after the last write. Shell writes are detected heuristically.
 - `reported_claims`: the agent's own statements. They are informational and never satisfy a check.
 
-Without `--trace`, `trace_checks` is `null` and the runtime items remain manual review. The final response is read from the trace when `--response` is omitted.
+With `--trace`, these events must occur in order:
+
+1. The Orchestrator runs `openspec validate <change> --strict` for the exact change verified by the evaluator. The matching `toolCallId` must complete with `success: true` and shell exit code `0`. Use a standalone command in `bash`, `powershell` or `shell`. `openspec.cmd` and `npx`/`npx.cmd` with `@fission-ai/openspec` are supported, for example `npx.cmd -y @fission-ai/openspec@latest validate update-task-status --strict`. Echoed or compound commands do not count.
+2. The Orchestrator starts its **first implementation** `task` for Executor. Starting validation before delegation but finishing it afterwards fails, even if no file has changed yet.
+3. An implementation Executor makes the first implementation write.
+
+Only a complete first line of `Nexo task: bootstrap` or `Nexo task: specification` in the task prompt marks preparation (case and spacing are flexible). `Nexo task: implementation` and unmarked handoffs both count as implementation. Preparation alone is insufficient, and preparation agents may not write `task.txt`. If a subagent start omits the parent call ID, the evaluator associates it with the most recent handoff to that agent type.
+
+Without `--trace`, `trace_checks` is `null` and ordering remains unverified. Passing workspace checks still yields `needs_review`. The final response is read from the trace when `--response` is omitted.
