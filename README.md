@@ -85,7 +85,7 @@ uv run --with pytest --with pyyaml python -m pytest tests\agents -q
 uv run --with pytest --with pyyaml python -m pytest tests\skills -q
 ```
 
-These tests check plugin consistency and evaluator scenarios. The browser benchmark needs Playwright and Chromium and runs separately in CI. Self-tests do not start Copilot or prove that a live client selected an agent or skill.
+These tests check plugin consistency and evaluator scenarios. The browser benchmark requires Playwright and Chromium; CI installs them before running the full suite. Local runs without those dependencies skip the browser benchmark. Self-tests do not start Copilot or prove that a live client selected an agent or skill.
 
 - [Coding benchmarks](tests/agents/benchmarks/README.md) — compare instructions on a pricing fix, a persistent API and a browser retry flow using checks outside the agent workspace.
 - [Agent evaluation guide](tests/agents/README.md)
