@@ -282,13 +282,18 @@ SPECIFICATION = [
 ]
 
 
-def routed_trace(*steps):
+def routed_trace(*steps, include_default_review=True):
+    review = []
+    if include_default_review:
+        review = [
+            *tool("r", "orch", "powershell", command="git --no-pager diff HEAD^ HEAD"),
+            *tool("s", "orch", "powershell", command="git status --porcelain"),
+        ]
     return [
         event("tool.execution_start", None, toolCallId="t1", toolName="task", arguments={"agent_type": "Orchestrator"}),
         event("subagent.started", "orch", agentName="Orchestrator"),
         *steps,
-        *tool("r", "orch", "powershell", command="git --no-pager diff HEAD^ HEAD"),
-        *tool("s", "orch", "powershell", command="git status --porcelain"),
+        *review,
         event("assistant.message", None, content='```json\n{"status": "completed", "files_changed": ["task.txt"]}\n```'),
     ]
 
@@ -405,6 +410,7 @@ def test_spec_first_trace_requires_patch_and_status_review(patch_call, status_ca
         *IMPLEMENT,
         *tool("p", "orch", patch_name, patch_exit_code, command=patch_command),
         *tool("st", "orch", status_name, command=status_command),
+        include_default_review=False,
     )
     checks = runner.analyze_trace(events, ["task.txt"], "update-task-status")
     assert checks["orchestrator_reviewed_after_implementation"] is accepted
