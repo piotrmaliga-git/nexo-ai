@@ -7,7 +7,7 @@
     {
       "name": "nexo-ai",
       "description": "Nexo AI agents, skills, and GitHub, Vercel, Netlify, Nx, Postman, Playwright, and Chrome DevTools MCP configuration. Nx MCP is actively configured; runtime connection is not guaranteed.",
-      "version": "2.1.1",
+      "version": "2.2.1",
       "source": "./"
     },
     {
