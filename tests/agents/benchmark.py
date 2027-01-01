@@ -63,14 +63,37 @@ def prepare(task, workspace, revision=None):
     return PROMPT
 
 
-def evaluate(workspace, output, *, model, budget, rework, seconds=None, cost_usd=None, review="needs_review"):
+def evaluate(
+    workspace,
+    output,
+    *,
+    model,
+    budget,
+    rework,
+    seconds=None,
+    cost_usd=None,
+    review="needs_review",
+    agent=None,
+    criterion_ids=None,
+    trace=None,
+    tool_calls=None,
+    retries=None,
+):
     workspace = workspace.resolve()
     if output.resolve().is_relative_to(workspace):
         raise ValueError("Store results outside the coding workspace.")
     if not model.strip() or not budget.strip():
         raise ValueError("Record the model and budget used for the attempt.")
-    if any(n is not None and (n < 0 or not math.isfinite(n)) for n in (rework, seconds, cost_usd)):
+    if any(n is not None and (n < 0 or not math.isfinite(n)) for n in (rework, seconds, cost_usd, tool_calls, retries)):
         raise ValueError("Measurements must be finite and non-negative.")
+    if agent is not None and not agent.strip():
+        raise ValueError("Record the agent or omit agent metadata.")
+    if criterion_ids is not None:
+        criterion_ids = list(dict.fromkeys(criterion_ids))
+        if not criterion_ids or any(not str(item).strip() for item in criterion_ids):
+            raise ValueError("Criterion IDs must be non-empty.")
+    if trace is not None:
+        trace = str(Path(trace).resolve())
     metadata = json.loads((workspace / METADATA).read_text(encoding="utf-8"))
     task = metadata["task"]
     filename = SCENARIOS[task]["file"]
@@ -87,7 +110,9 @@ def evaluate(workspace, output, *, model, budget, rework, seconds=None, cost_usd
             metadata["error"] = str(error)
     result = {
         **metadata, "model": model, "budget": budget, "rework": rework,
-        "seconds": seconds, "cost_usd": cost_usd, "checks": checks,
+        "seconds": seconds, "cost_usd": cost_usd,
+        "agent": agent, "criterion_ids": criterion_ids, "trace": trace,
+        "tool_calls": tool_calls, "retries": retries, "checks": checks,
         "status": review if all(checks.values()) else "failed",
     }
     with output.open("x", encoding="utf-8") as stream:
@@ -112,6 +137,8 @@ def summarize(runs):
         "rework": total("rework"),
         "seconds": total("seconds"),
         "cost_usd": total("cost_usd"),
+        "tool_calls": total("tool_calls"),
+        "retries": total("retries"),
     }
 
 
@@ -153,6 +180,11 @@ def main():
     grade.add_argument("--seconds", type=float)
     grade.add_argument("--cost-usd", type=float)
     grade.add_argument("--review", choices=["passed", "failed", "needs_review"], default="needs_review")
+    grade.add_argument("--agent")
+    grade.add_argument("--criterion-ids", nargs="+")
+    grade.add_argument("--trace")
+    grade.add_argument("--tool-calls", type=int)
+    grade.add_argument("--retries", type=int)
     report = commands.add_parser("compare")
     report.add_argument("baseline", type=Path)
     report.add_argument("candidate", type=Path)

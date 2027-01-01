@@ -45,3 +45,11 @@ uv run --with pyyaml python tests\agents\benchmark.py compare "$root\baseline" "
 ```
 
 The report rejects reused run IDs, unequal task counts, mixed revisions within a group, or mismatched model/budget labels. It reports counts, not a statistical significance claim. First-attempt successes require `passed` with zero rework; pending reviews never count as passes. Time and cost totals are `null` if any value is unknown. Metadata and review decisions are operator supplied; the harness cannot enforce the model or budget. For a small sample inspect individual failures before drawing conclusions.
+
+When a trace is available, evaluate it with stable criterion IDs and optional sanitized metadata:
+
+```powershell
+python tests\agents\benchmark.py evaluate "$root\before-1" --output "$root\baseline\pricing-1.json" --model "actual-model" --budget "10 turns" --rework 0 --agent "Orchestrator+Executor" --criterion-ids P1-1 P1-2 --trace "$root\trace.jsonl" --tool-calls 18 --retries 1 --review passed
+```
+
+The output retains unknown values as `null`; it does not infer missing model, cost or tool attribution. Criterion IDs are identifiers only. Traces and logs must be sanitized for secrets and personal data before storage.

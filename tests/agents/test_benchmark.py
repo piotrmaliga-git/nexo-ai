@@ -92,6 +92,29 @@ def test_comparison_separates_pending_first_pass_rework_and_missing_cost(tmp_pat
     assert after["seconds"] == 8 and after["cost_usd"] == 0.5
 
 
+def test_benchmark_record_preserves_sanitized_delivery_metadata(tmp_path):
+    workspace = tmp_path / "pricing"
+    prepare("pricing", workspace)
+    trace = tmp_path / "trace.jsonl"
+    trace.write_text("{}\n", encoding="utf-8")
+    result = evaluate(
+        workspace,
+        tmp_path / "result.json",
+        model="test-model",
+        budget="10 turns",
+        rework=1,
+        agent="Orchestrator+Executor",
+        criterion_ids=["P1-1", "P1-1", "P1-2"],
+        trace=trace,
+        tool_calls=18,
+        retries=1,
+    )
+    assert result["criterion_ids"] == ["P1-1", "P1-2"]
+    assert result["tool_calls"] == 18
+    assert result["retries"] == 1
+    assert result["trace"] == str(trace.resolve())
+
+
 @pytest.mark.parametrize("field", ["task", "model", "budget", "run_id"])
 def test_comparison_rejects_unmatched_or_reused_attempts(tmp_path, field):
     before, after = tmp_path / "before", tmp_path / "after"

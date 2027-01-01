@@ -41,7 +41,6 @@ Nexo AI includes tools that give Copilot context and browser access:
 | [Nx MCP](https://nx.dev/docs/reference/nx-mcp) | Nx workspace context and tools when available for the discovered workspace. |
 | [Postman](https://learning.postman.com/docs/reference/postman-api/postman-mcp-server/overview/) | Postman workspace context through the US-region minimal remote MCP server; tool availability and permissions vary. |
 | [Playwright](https://github.com/microsoft/playwright-mcp) | Explore web applications and support Playwright testing. |
-| [Chrome DevTools](https://github.com/ChromeDevTools/chrome-devtools-mcp) | Inspect console messages, network activity, and performance. |
 
 ## Agents approach
 
