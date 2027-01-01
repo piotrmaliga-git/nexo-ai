@@ -249,6 +249,32 @@ def validates_change(call, change):
     return match is not None and match["change"] == change
 
 
+def is_patch_review(call):
+    if call["tool"] not in ("bash", "powershell", "shell"):
+        return False
+    command = str(call["arguments"].get("command", "")).strip()
+    if call.get("success") is not True or call["exit_code"] != 0:
+        return False
+    if ";" in command or "\n" in command:
+        return False
+    if re.search(r"--(?:stat|check)\b", command, re.IGNORECASE):
+        return False
+    return bool(re.search(r"\bgit\b.*\b(diff|show)\b", command, re.IGNORECASE)) and not re.search(
+        r"\bgit\b.*\bdiff\b.*\b--check\b", command, re.IGNORECASE
+    )
+
+
+def is_status_review(call):
+    if call["tool"] not in ("bash", "powershell", "shell"):
+        return False
+    command = str(call["arguments"].get("command", "")).strip()
+    if call.get("success") is not True or call["exit_code"] != 0:
+        return False
+    if ";" in command or "\n" in command:
+        return False
+    return bool(re.search(r"\bgit\b.*\bstatus\b.*(?:--porcelain|--short)\b", command, re.IGNORECASE))
+
+
 def analyze_trace(events, implementation_files, verified_change):
     """Check runtime evidence: agent selection, spec gate ordering, delegation, and review."""
     calls = trace_calls(events)
@@ -285,9 +311,13 @@ def analyze_trace(events, implementation_files, verified_change):
                 for call in orchestrator
             )
         ),
-        "orchestrator_reviewed_after_implementation": last_write is not None and any(
-            call["index"] > last_write
-            and re.search(r"\bgit\b.*\b(diff|status)\b", str(call["arguments"].get("command", "")))
+        "orchestrator_reviewed_after_implementation": last_write is not None
+        and any(
+            call["index"] > last_write and is_patch_review(call)
+            for call in orchestrator
+        )
+        and any(
+            call["index"] > last_write and is_status_review(call)
             for call in orchestrator
         ),
     }

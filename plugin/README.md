@@ -4,7 +4,7 @@
 
 This is an [Agent Plugins 1.0](https://docs.github.com/en/copilot/concepts/customizations/plugins) package for supported GitHub Copilot clients.
 
-It contains the **Orchestrator** and **Executor** agents, eight development skills, and MCP configuration for GitHub, Vercel, Netlify, Nx, Postman, Playwright, and Chrome DevTools. The installer also adds [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin.
+It contains the **Orchestrator** and **Executor** agents, eight development skills, and MCP configuration for GitHub, Vercel, Netlify, Nx, Postman, and Playwright. The installer also adds [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin.
 
 ## Contents
 
@@ -63,7 +63,7 @@ If you decline the installer, install and configure these yourself:
 | TokenEconomizer plugin | Installed and enabled. | `copilot plugin install tokeneconomizer@nexo-ai-marketplace` |
 | Caveman CLI | `caveman` on `PATH`. | `npm install --global @caveman-ai/cli@latest` |
 | OpenSpec CLI | `openspec` on `PATH`. | `npm install --global @fission-ai/openspec@latest` |
-| Browser (optional) | Chrome or another compatible browser for the Playwright and Chrome DevTools MCP servers. | Install a supported browser. |
+| Browser (optional) | Chrome or another compatible browser for the Playwright MCP server. | Install a supported browser. |
 
 Then run `copilot plugin list` to confirm both plugins are enabled, and start a new Copilot session.
 
@@ -79,7 +79,6 @@ The plugin configures:
 | [Nx MCP](https://nx.dev/docs/reference/nx-mcp) | Nx workspace context and tools when available for the discovered workspace. | Nx 21.4+; workspace and Nx Cloud tool availability depends on workspace discovery and connection. |
 | [Postman](https://learning.postman.com/docs/reference/postman-api/postman-mcp-server/overview/) | Postman workspace context through the US-region minimal remote MCP server. | Client-managed OAuth or optional US API key; available tools and permissions vary. No credentials are bundled. |
 | [Playwright](https://github.com/microsoft/playwright-mcp) | Explore web applications and support Playwright evidence. | Node.js 20+ and a compatible browser. |
-| [Chrome DevTools](https://github.com/ChromeDevTools/chrome-devtools-mcp) | Inspect console messages, network activity, and performance. | Node.js LTS, npm, and Chrome. |
 
 Pylance is a VS Code extension, not an MCP server.
 
@@ -116,7 +115,7 @@ In a fresh session, check that:
 
 - the plugins `nexo-ai` and `tokeneconomizer` are enabled;
 - the Orchestrator and Executor agents and eight skills appear;
-- the GitHub, Vercel, Netlify, Nx, Postman, Playwright, and Chrome DevTools MCP servers are available.
+- the GitHub, Vercel, Netlify, Nx, Postman, and Playwright MCP servers are available.
 
 Installing the plugin does not guarantee that a Copilot client selects or follows its instructions. Active MCP configuration does not guarantee that a server connects, is selected by the client, or is available at runtime. Vercel and Netlify authentication and applicable policy controls are managed by the client; no Netlify credentials are bundled.
 
@@ -136,7 +135,6 @@ Plugins installed by the CLI may be discovered by VS Code and the GitHub Copilot
 | Item | Detail |
 |---|---|
 | Playwright MCP | Node.js 20+ and a browser. |
-| Chrome DevTools MCP | Node.js LTS, npm, and Chrome. |
 | GitHub MCP | Authentication is managed by the client and may be restricted by policy. No credentials are included. Review access and trust prompts. |
 | Vercel MCP | OAuth authentication is managed by the client and may be restricted by policy. No credentials are included. |
 | Netlify MCP | OAuth authorization-code flow with PKCE is managed by the client and may be restricted by policy. No credentials are included. |

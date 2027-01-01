@@ -187,7 +187,6 @@ class PluginTests(unittest.TestCase):
                 "postman",
                 "nx-mcp",
                 "playwright",
-                "chrome-devtools",
             },
         )
         self.assertEqual(
@@ -196,14 +195,6 @@ class PluginTests(unittest.TestCase):
                 "type": "stdio",
                 "command": "npx",
                 "args": ["-y", "@playwright/mcp@0.0.86"],
-            },
-        )
-        self.assertEqual(
-            servers["chrome-devtools"],
-            {
-                "type": "stdio",
-                "command": "npx",
-                "args": ["-y", "chrome-devtools-mcp@1.15.0"],
             },
         )
 
@@ -291,7 +282,6 @@ class PluginTests(unittest.TestCase):
                 "postman",
                 "nx-mcp",
                 "playwright",
-                "chrome-devtools",
             },
         )
         assert_no_credentials(source["mcpServers"])

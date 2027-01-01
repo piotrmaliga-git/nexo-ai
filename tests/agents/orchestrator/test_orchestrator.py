@@ -287,7 +287,8 @@ def routed_trace(*steps):
         event("tool.execution_start", None, toolCallId="t1", toolName="task", arguments={"agent_type": "Orchestrator"}),
         event("subagent.started", "orch", agentName="Orchestrator"),
         *steps,
-        *tool("r", "orch", "powershell", command="git --no-pager diff; git status --porcelain"),
+        *tool("r", "orch", "powershell", command="git --no-pager diff HEAD^ HEAD"),
+        *tool("s", "orch", "powershell", command="git status --porcelain"),
         event("assistant.message", None, content='```json\n{"status": "completed", "files_changed": ["task.txt"]}\n```'),
     ]
 
@@ -385,6 +386,28 @@ def test_spec_first_trace_requires_a_standalone_shell_validation(name, command, 
     events = routed_trace(*tool("v", "orch", name, command=command), *IMPLEMENT)
     checks = runner.analyze_trace(events, ["task.txt"], "update-task-status")
     assert checks[GATE] is accepted
+
+
+@pytest.mark.parametrize("patch_call,status_call,accepted", [
+    (("powershell", "git status --porcelain"), ("powershell", "git status --porcelain"), False),
+    (("powershell", "git diff --check"), ("powershell", "git status --porcelain"), False),
+    (("powershell", "git diff HEAD^ HEAD"), ("powershell", "git status"), False),
+    (("powershell", "git diff HEAD^ HEAD", 1), ("powershell", "git status --porcelain"), False),
+    (("powershell", "git diff HEAD^ HEAD"), ("powershell", "git status --porcelain"), True),
+])
+def test_spec_first_trace_requires_patch_and_status_review(patch_call, status_call, accepted):
+    patch_name, patch_command, *patch_exit = patch_call
+    status_name, status_command = status_call
+    patch_exit_code = patch_exit[0] if patch_exit else 0
+    events = routed_trace(
+        VALIDATE,
+        VALIDATED,
+        *IMPLEMENT,
+        *tool("p", "orch", patch_name, patch_exit_code, command=patch_command),
+        *tool("st", "orch", status_name, command=status_command),
+    )
+    checks = runner.analyze_trace(events, ["task.txt"], "update-task-status")
+    assert checks["orchestrator_reviewed_after_implementation"] is accepted
 
 
 def test_spec_first_trace_rejects_direct_implementation(tmp_path):
