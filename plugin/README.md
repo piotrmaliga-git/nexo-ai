@@ -4,7 +4,7 @@
 
 This is an [Agent Plugins 1.0](https://docs.github.com/en/copilot/concepts/customizations/plugins) package for supported GitHub Copilot clients.
 
-It contains the **Orchestrator** and **Executor** agents, eight development skills, and MCP configuration for GitHub, Playwright, and Chrome DevTools. The installer also adds [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin.
+It contains the **Orchestrator** and **Executor** agents, eight development skills, and MCP configuration for GitHub, Vercel, Netlify, Nx, Postman, Playwright, and Chrome DevTools. The installer also adds [Microsoft TokenEconomizer](https://github.com/microsoft/TokenEconomizer) as a companion plugin.
 
 ## Contents
 
@@ -74,10 +74,28 @@ The plugin configures:
 | Server | Purpose | Requirement |
 |---|---|---|
 | [GitHub](https://github.com/github/github-mcp-server) | Read repository, issue, pull request, and workflow context. | Authentication may be required and policy approval may apply. |
+| [Vercel](https://vercel.com) | Access Vercel platform context through MCP. | OAuth authentication is required; the client manages authentication, subject to applicable policy controls. |
+| [Netlify](https://www.netlify.com) | Access Netlify platform context through MCP. | OAuth authorization-code flow with PKCE; authentication is managed by the client and applicable policy controls may apply. No credentials are bundled. |
+| [Nx MCP](https://nx.dev/docs/reference/nx-mcp) | Nx workspace context and tools when available for the discovered workspace. | Nx 21.4+; workspace and Nx Cloud tool availability depends on workspace discovery and connection. |
+| [Postman](https://learning.postman.com/docs/reference/postman-api/postman-mcp-server/overview/) | Postman workspace context through the US-region minimal remote MCP server. | Client-managed OAuth or optional US API key; available tools and permissions vary. No credentials are bundled. |
 | [Playwright](https://github.com/microsoft/playwright-mcp) | Explore web applications and support Playwright evidence. | Node.js 20+ and a compatible browser. |
 | [Chrome DevTools](https://github.com/ChromeDevTools/chrome-devtools-mcp) | Inspect console messages, network activity, and performance. | Node.js LTS, npm, and Chrome. |
 
-Nx MCP is optional and is not bundled. Pylance is a VS Code extension, not an MCP server.
+Pylance is a VS Code extension, not an MCP server.
+
+### Nx MCP configuration
+
+Nx MCP is actively configured in the bundled [`mcp.json`](mcp.json) and root [`.mcp.json`](../.mcp.json) as `npx nx mcp`. Nx 21.4 and later support this command; stdio transport and minimal mode are the defaults. The bundled-format [`examples/nx-mcp.json`](examples/nx-mcp.json) and root-format [`../examples/nx-mcp.json`](../examples/nx-mcp.json) are reference snippets, not required to activate Nx MCP.
+
+Nx uses `workspacePath` when supplied and otherwise defaults to the current working directory. Run the server with its working directory set to a suitable Nx workspace or configure the client to discover one. Without a discovered workspace path, only `nx_docs` and `nx_available_plugins` are available; other tool availability depends on the workspace. Nx Cloud tools require a workspace connected to Nx Cloud. Configuration does not guarantee that Nx MCP connects or that workspace or cloud tools are available. For Nx versions older than 21.4, use `npx nx-mcp@latest` instead; the active entries use the Nx 21.4+ command. See the [Nx MCP reference](https://nx.dev/docs/reference/nx-mcp).
+
+### Postman MCP configuration
+
+Postman MCP is actively configured in the bundled [`mcp.json`](mcp.json) and root [`.mcp.json`](../.mcp.json) at the US endpoint `https://mcp.postman.com/minimal`. This selects Postman's default minimal tool set; tool availability and permissions can vary by client, account, and workspace. Configuration does not guarantee a live connection or collection-test execution, and Postman MCP is not read-only.
+
+For the US region, the client manages OAuth using client discovery, dynamic client registration (DCR), and PKCE; an API key is optional. No credentials are bundled. The EU region uses a separate endpoint and requires an API key. Select a workspace and access scope appropriate for the task, review proposed modifications, and protect sensitive environment values and secrets.
+
+For internal APIs or security/network requirements, consider Postman's local-server alternative. See the [MCP server overview](https://learning.postman.com/docs/reference/postman-api/postman-mcp-server/overview/), [remote MCP server guide](https://learning.postman.com/docs/reference/postman-api/postman-mcp-server/postman-mcp-remote-server/), and [MCP server tips](https://learning.postman.com/docs/reference/postman-api/postman-mcp-server/postman-mcp-server-tips/).
 
 ## Agents and skills
 
@@ -98,9 +116,9 @@ In a fresh session, check that:
 
 - the plugins `nexo-ai` and `tokeneconomizer` are enabled;
 - the Orchestrator and Executor agents and eight skills appear;
-- the GitHub, Playwright, and Chrome DevTools MCP servers are available.
+- the GitHub, Vercel, Netlify, Nx, Postman, Playwright, and Chrome DevTools MCP servers are available.
 
-Installing the plugin does not guarantee that a Copilot client selects or follows its instructions.
+Installing the plugin does not guarantee that a Copilot client selects or follows its instructions. Active MCP configuration does not guarantee that a server connects, is selected by the client, or is available at runtime. Vercel and Netlify authentication and applicable policy controls are managed by the client; no Netlify credentials are bundled.
 
 To configure a target repository, follow [the project setup instructions](../README.md#how-to-install).
 
@@ -120,7 +138,10 @@ Plugins installed by the CLI may be discovered by VS Code and the GitHub Copilot
 | Playwright MCP | Node.js 20+ and a browser. |
 | Chrome DevTools MCP | Node.js LTS, npm, and Chrome. |
 | GitHub MCP | Authentication is managed by the client and may be restricted by policy. No credentials are included. Review access and trust prompts. |
-| Nx MCP | Not bundled. In an Nx 21.4+ workspace, add it yourself with command `npx` and args `nx mcp`. |
+| Vercel MCP | OAuth authentication is managed by the client and may be restricted by policy. No credentials are included. |
+| Netlify MCP | OAuth authorization-code flow with PKCE is managed by the client and may be restricted by policy. No credentials are included. |
+| Nx MCP | Actively configured using `npx nx mcp`; connection and tool availability are not guaranteed. See [Nx MCP configuration](#nx-mcp-configuration). |
+| Postman MCP | US minimal remote endpoint; client-managed OAuth (discovery, DCR, and PKCE) or optional US API key. EU uses a separate endpoint and requires an API key. No credentials are included; tool availability and collection-test execution are not guaranteed. See [Postman MCP configuration](#postman-mcp-configuration). |
 | Pylance | A VS Code extension, not an MCP server. Not configured by this plugin. |
 | Hooks | None are bundled. |
 | Evaluators | The scenario evaluators in `tests/` are a development harness. They stay in the repository and are not installed. |
