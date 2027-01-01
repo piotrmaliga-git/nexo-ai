@@ -2,6 +2,6 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "nexo-ai",
   "version": "2.1.1",
-  "description": "Nexo AI agents, skills, and GitHub, Playwright, and Chrome DevTools MCP configuration.",
+  "description": "Nexo AI agents, skills, and GitHub, Vercel, Netlify, Nx, Postman, Playwright, and Chrome DevTools MCP configuration. Nx MCP is actively configured; runtime connection is not guaranteed.",
   "repository": "https://github.com/piotrmaliga-git/nexo-ai"
 }

@@ -5,6 +5,23 @@
       "type": "streamable-http",
       "url": "https://api.githubcopilot.com/mcp/readonly"
     },
+    "vercel": {
+      "type": "streamable-http",
+      "url": "https://mcp.vercel.com"
+    },
+    "netlify": {
+      "type": "streamable-http",
+      "url": "https://mcp.netlify.com/mcp"
+    },
+    "postman": {
+      "type": "streamable-http",
+      "url": "https://mcp.postman.com/minimal"
+    },
+    "nx-mcp": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["nx", "mcp"]
+    },
     "playwright": {
       "type": "stdio",
       "command": "npx",

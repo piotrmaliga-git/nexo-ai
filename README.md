@@ -36,10 +36,12 @@ Nexo AI includes tools that give Copilot context and browser access:
 | Server | Purpose |
 |---|---|
 | [GitHub](https://github.com/github/github-mcp-server) | Read repository, issue, pull request, and workflow context. |
+| [Vercel](https://vercel.com) | Access Vercel platform context through MCP; OAuth authentication is managed by the client and subject to applicable policy controls. |
+| [Netlify](https://www.netlify.com) | Access Netlify platform context through MCP; OAuth authorization-code authentication with PKCE is managed by the client and may be subject to applicable policy controls. |
+| [Nx MCP](https://nx.dev/docs/reference/nx-mcp) | Nx workspace context and tools when available for the discovered workspace. |
+| [Postman](https://learning.postman.com/docs/reference/postman-api/postman-mcp-server/overview/) | Postman workspace context through the US-region minimal remote MCP server; tool availability and permissions vary. |
 | [Playwright](https://github.com/microsoft/playwright-mcp) | Explore web applications and support Playwright testing. |
 | [Chrome DevTools](https://github.com/ChromeDevTools/chrome-devtools-mcp) | Inspect console messages, network activity, and performance. |
-
-Nx MCP is optional and is not bundled. Browser MCP servers require a compatible browser. GitHub MCP may require authentication and policy approval. MCP configuration does not guarantee that a server is connected.
 
 ## Agents approach
 
